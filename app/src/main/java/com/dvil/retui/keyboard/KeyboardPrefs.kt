@@ -21,6 +21,7 @@ object KeyboardPrefs {
     const val KEY_GLIDE_DIAGNOSTICS = "typing.glideDiagnostics"
     const val KEY_GLIDE_TYPING = "typing.glideTyping"
     const val KEY_DELETE_WHOLE_WORD = "typing.deleteWholeWord"
+    const val KEY_AUTO_CORRECT = "typing.autoCorrect"
     const val KEY_DOUBLE_SPACE_PERIOD = "typing.doubleSpacePeriod"
     const val KEY_LEARN_LOCAL_WORDS = "typing.learnLocalWords"
     const val KEY_LEGACY_OUTER_MARGIN_DP = "layout.outerMarginDp"
@@ -53,6 +54,7 @@ object KeyboardPrefs {
     const val DEFAULT_GLIDE_DIAGNOSTICS = false
     const val DEFAULT_GLIDE_TYPING = false
     const val DEFAULT_DELETE_WHOLE_WORD = false
+    const val DEFAULT_AUTO_CORRECT = true
     const val DEFAULT_DOUBLE_SPACE_PERIOD = true
     const val DEFAULT_LEARN_LOCAL_WORDS = true
     const val DEFAULT_LOCAL_SUGGESTIONS = true
@@ -94,6 +96,7 @@ object KeyboardPrefs {
             glideDiagnostics = prefs.getBoolean(KEY_GLIDE_DIAGNOSTICS, DEFAULT_GLIDE_DIAGNOSTICS),
             glideTyping = prefs.getBoolean(KEY_GLIDE_TYPING, DEFAULT_GLIDE_TYPING),
             deleteWholeWord = prefs.getBoolean(KEY_DELETE_WHOLE_WORD, DEFAULT_DELETE_WHOLE_WORD),
+            autoCorrect = prefs.getBoolean(KEY_AUTO_CORRECT, DEFAULT_AUTO_CORRECT),
             doubleSpacePeriod = prefs.getBoolean(KEY_DOUBLE_SPACE_PERIOD, DEFAULT_DOUBLE_SPACE_PERIOD),
             learnLocalWords = prefs.getBoolean(KEY_LEARN_LOCAL_WORDS, DEFAULT_LEARN_LOCAL_WORDS),
             localSuggestions = prefs.getBoolean(KEY_LOCAL_SUGGESTIONS, DEFAULT_LOCAL_SUGGESTIONS),
@@ -132,6 +135,7 @@ object KeyboardPrefs {
             .putBoolean(KEY_GLIDE_DIAGNOSTICS, DEFAULT_GLIDE_DIAGNOSTICS)
             .putBoolean(KEY_GLIDE_TYPING, DEFAULT_GLIDE_TYPING)
             .putBoolean(KEY_DELETE_WHOLE_WORD, DEFAULT_DELETE_WHOLE_WORD)
+            .putBoolean(KEY_AUTO_CORRECT, DEFAULT_AUTO_CORRECT)
             .putBoolean(KEY_DOUBLE_SPACE_PERIOD, DEFAULT_DOUBLE_SPACE_PERIOD)
             .putBoolean(KEY_LEARN_LOCAL_WORDS, DEFAULT_LEARN_LOCAL_WORDS)
             .putBoolean(KEY_LOCAL_SUGGESTIONS, DEFAULT_LOCAL_SUGGESTIONS)
@@ -257,6 +261,7 @@ data class KeyboardLayoutSettings(
     val glideDiagnostics: Boolean,
     val glideTyping: Boolean,
     val deleteWholeWord: Boolean,
+    val autoCorrect: Boolean,
     val doubleSpacePeriod: Boolean,
     val learnLocalWords: Boolean,
     val localSuggestions: Boolean,

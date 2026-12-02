@@ -550,6 +550,13 @@ class KeyboardSettingsActivity : ComponentActivity() {
         )
         addTerminalToggle(
             parent = list,
+            label = getString(R.string.setting_auto_correct),
+            summary = getString(R.string.setting_auto_correct_summary),
+            key = KeyboardPrefs.KEY_AUTO_CORRECT,
+            defaultValue = KeyboardPrefs.DEFAULT_AUTO_CORRECT
+        )
+        addTerminalToggle(
+            parent = list,
             label = getString(R.string.setting_delete_whole_word),
             summary = getString(R.string.setting_delete_whole_word_summary),
             key = KeyboardPrefs.KEY_DELETE_WHOLE_WORD,

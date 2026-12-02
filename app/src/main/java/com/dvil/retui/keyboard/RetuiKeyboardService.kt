@@ -89,6 +89,7 @@ class RetuiKeyboardService : InputMethodService() {
         glideDiagnostics = KeyboardPrefs.DEFAULT_GLIDE_DIAGNOSTICS,
         glideTyping = KeyboardPrefs.DEFAULT_GLIDE_TYPING,
         deleteWholeWord = KeyboardPrefs.DEFAULT_DELETE_WHOLE_WORD,
+        autoCorrect = KeyboardPrefs.DEFAULT_AUTO_CORRECT,
         doubleSpacePeriod = KeyboardPrefs.DEFAULT_DOUBLE_SPACE_PERIOD,
         learnLocalWords = KeyboardPrefs.DEFAULT_LEARN_LOCAL_WORDS,
         localSuggestions = KeyboardPrefs.DEFAULT_LOCAL_SUGGESTIONS,
@@ -282,8 +283,9 @@ class RetuiKeyboardService : InputMethodService() {
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         hasSelection = newSelStart != newSelEnd
+        val ownEdit = SystemClock.uptimeMillis() - ownEditAtMs < OWN_EDIT_WINDOW_MS
+        if (!ownEdit) lastAutocorrect = null
         if (corrections.editing && !hasSelection) {
-            val ownEdit = SystemClock.uptimeMillis() - ownEditAtMs < OWN_EDIT_WINDOW_MS
             cursorSpot()?.let { recordCorrection(corrections.onSpot(it, ownEdit)) }
         }
         refreshSuggestionStripSoon()
@@ -1032,6 +1034,9 @@ class RetuiKeyboardService : InputMethodService() {
         view.textSize = keyTextSize(chip.label).toFloat()
         view.gravity = Gravity.CENTER
         view.setTextColor(theme.keyText)
+        // Chip views are reused, so the auto-correct mark is set and cleared on the paint.
+        val markFlags = Paint.UNDERLINE_TEXT_FLAG or Paint.FAKE_BOLD_TEXT_FLAG
+        view.paintFlags = if (chip.autoCorrect) view.paintFlags or markFlags else view.paintFlags and markFlags.inv()
         view.background = ColorDrawable(Color.TRANSPARENT)
         bindImmediateKey(view, action = {
             when (chip.action) {
@@ -1041,6 +1046,10 @@ class RetuiKeyboardService : InputMethodService() {
                     refreshSuggestionStripSoon()
                 }
                 SuggestionAction.COMMIT -> commitSuggestion(chip.word)
+                SuggestionAction.KEEP_TYPED -> {
+                    keepTypedWord(chip.word)
+                    commitFromKey(" ")
+                }
                 SuggestionAction.COMMIT_NEXT_WORD -> commitNextWordAfterActive(chip.word)
                 SuggestionAction.COMMIT_FIELD_COMPLETION -> commitFieldCompletion(chip.word)
             }
@@ -1099,7 +1108,12 @@ class RetuiKeyboardService : InputMethodService() {
                     }
                 }
             } else {
-                val suggestions = activeSuggest(currentWord, 5, tapPoints)
+                val corrected = autocorrectionFor(currentWord)
+                if (corrected != null) {
+                    out.add(0, SuggestionChip(corrected, corrected, SuggestionAction.COMMIT, 1.15f, autoCorrect = true))
+                    out.add(1, SuggestionChip("\"${currentWord.trim()}\"", currentWord.trim(), SuggestionAction.KEEP_TYPED, 1f))
+                }
+                val suggestions = activeSuggest(currentWord, if (corrected != null) 3 else 5, tapPoints)
                 suggestions.forEach { suggestion ->
                     out.add(SuggestionChip(suggestion, suggestion, SuggestionAction.COMMIT, 1f))
                 }
@@ -3470,12 +3484,109 @@ class RetuiKeyboardService : InputMethodService() {
         refreshSuggestionStripSoon()
     }
 
+    // ---- Auto-correct ----
+
+    /** What the last space or punctuation replaced, so the next backspace can put it back. */
+    private data class AutocorrectUndo(val typed: String, val corrected: String, val separator: String)
+
+    private var lastAutocorrect: AutocorrectUndo? = null
+    // Words the user took back from auto-correct while local learning is off; kept for this session.
+    private val keptTypedWords = HashSet<String>()
+
+    private fun autocorrectAllowed(): Boolean {
+        if (!layout.autoCorrect || activeLanguagePack != null || hasLatchedModifiers() || !shouldOfferSuggestions()) {
+            return false
+        }
+        val info = currentInfo ?: return false
+        val inputType = info.inputType
+        if (inputType and InputType.TYPE_MASK_CLASS != InputType.TYPE_CLASS_TEXT) return false
+        if (inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) return false
+        when (inputType and InputType.TYPE_MASK_VARIATION) {
+            InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+            InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> return false
+        }
+        val packageName = info.packageName?.lowercase().orEmpty()
+        if (packageName.contains("termux") || packageName.contains("terminal")) return false
+        return info.hintText?.contains("$") != true
+    }
+
+    /** The text space would put in place of [typed], or null to keep it. */
+    private fun autocorrectionFor(typed: String): String? {
+        if (typed.isEmpty() || !autocorrectAllowed()) return null
+        val normalized = activeNormalizeWord(typed) ?: return null
+        if (normalized in keptTypedWords) return null
+        if (!activeContainsKnownWord(normalized)) {
+            learnedCorrectionsFor(normalized).firstOrNull()?.let { return applyTypedWordCasing(typed, it) }
+        }
+        return LocalDictionary.autocorrect(
+            prefs,
+            typed,
+            tapPointsForCurrentWord(),
+            LocalDictionary.applyTapOffsets(prefs, tapKeyCenters)
+        )?.takeIf { it != typed }
+    }
+
+    private fun isAutocorrectTrigger(value: String): Boolean {
+        return value == " " || value.singleOrNull()?.let { it in AUTOCORRECT_PUNCTUATION } == true
+    }
+
+    /** Swaps the word before the cursor for its correction; the separator is committed by the caller. */
+    private fun applyAutocorrect(): AutocorrectUndo? {
+        val ic = currentInputConnection ?: return null
+        if (hasSelection) return null
+        val current = currentWordBeforeCursorContext()
+        if (current.fromLocalFallback || current.value.isEmpty()) return null
+        // Leave a word alone when the cursor sits inside it.
+        val after = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+        if (after != null && isWordChar(after)) return null
+        val corrected = autocorrectionFor(current.value) ?: return null
+        markOwnEdit()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(current.value.length, 0)
+        ic.commitText(corrected, 1)
+        ic.endBatchEdit()
+        return AutocorrectUndo(current.value, corrected, separator = "")
+    }
+
+    /** Backspace straight after an auto-correct puts the typed word back and stops correcting it. */
+    private fun undoAutocorrect(): Boolean {
+        val undo = lastAutocorrect ?: return false
+        lastAutocorrect = null
+        val ic = currentInputConnection ?: return false
+        if (hasSelection) return false
+        val committed = undo.corrected + undo.separator
+        val before = ic.getTextBeforeCursor(committed.length, 0)?.toString() ?: return false
+        if (before != committed) return false
+        markOwnEdit()
+        ic.beginBatchEdit()
+        ic.deleteSurroundingText(committed.length, 0)
+        ic.commitText(undo.typed + undo.separator, 1)
+        ic.endBatchEdit()
+        keepTypedWord(undo.typed)
+        tapObservations.clear()
+        refreshSuggestionStripSoon()
+        return true
+    }
+
+    private fun keepTypedWord(typed: String) {
+        val normalized = activeNormalizeWord(typed) ?: return
+        keptTypedWords += normalized
+        if (layout.learnLocalWords) activeLearnTypedWord(normalized, force = true)
+    }
+
     private fun commitFromKey(value: String) {
+        lastAutocorrect = null
+        val autocorrected = if (isAutocorrectTrigger(value)) applyAutocorrect() else null
         val finishedWord = if (isWordBoundary(value)) currentWordBeforeCursor() else null
         val finishedWordContext = if (finishedWord != null) previousWordsBeforeCurrentWord(3) else emptyList()
         if (finishedWord != null) noteReplacementWord(finishedWord) else beginEditOfSelection()
         smartSentenceCommitText(value)?.let { smartValue ->
             commit(smartValue)
+            lastAutocorrect = autocorrected?.copy(separator = smartValue)
             if (finishedWord != null) noteInsertedWords(finishedWord, CorrectionTracker.Source.TYPED)
             trackCommittedText(smartValue)
             learnFinishedWord(finishedWord)
@@ -3492,6 +3603,7 @@ class RetuiKeyboardService : InputMethodService() {
         if (!sendTextKeyEventForMaskedField(commitValue)) {
             commit(commitValue)
         }
+        lastAutocorrect = autocorrected?.copy(separator = commitValue)
         if (finishedWord != null) noteInsertedWords(finishedWord, CorrectionTracker.Source.TYPED)
         trackCommittedText(commitValue)
         learnFinishedWord(finishedWord)
@@ -3625,6 +3737,7 @@ class RetuiKeyboardService : InputMethodService() {
     }
 
     private fun commitSuggestion(word: String) {
+        lastAutocorrect = null
         val ic = currentInputConnection ?: return
         val currentWord = currentWordBeforeCursorContext()
         val previousWords = previousWordsBeforeCurrentWord(3)
@@ -3771,6 +3884,7 @@ class RetuiKeyboardService : InputMethodService() {
             sendKeyCode(KeyEvent.KEYCODE_DEL)
             return
         }
+        if (undoAutocorrect()) return
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
         if (corrections.watching && learnsCorrections()) {
@@ -3822,6 +3936,7 @@ class RetuiKeyboardService : InputMethodService() {
     }
 
     private fun enter() {
+        lastAutocorrect = null
         val ic = currentInputConnection ?: return
         val finishedWord = currentWordBeforeCursor()
         val finishedWordContext = previousWordsBeforeCurrentWord(3)
@@ -4326,6 +4441,7 @@ class RetuiKeyboardService : InputMethodService() {
     }
 
     private fun resetTransientLayoutState() {
+        lastAutocorrect = null
         emojiMode = false
         clipboardMode = false
         clipboardClearPending = false
@@ -4833,7 +4949,8 @@ class RetuiKeyboardService : InputMethodService() {
         val label: String,
         val word: String,
         val action: SuggestionAction,
-        val weight: Float
+        val weight: Float,
+        val autoCorrect: Boolean = false
     )
 
     private data class CursorWord(
@@ -4850,6 +4967,7 @@ class RetuiKeyboardService : InputMethodService() {
     private enum class SuggestionAction {
         ADD_WORD,
         COMMIT,
+        KEEP_TYPED,
         COMMIT_NEXT_WORD,
         COMMIT_FIELD_COMPLETION
     }
@@ -5165,6 +5283,7 @@ class RetuiKeyboardService : InputMethodService() {
         private const val OWN_EDIT_WINDOW_MS = 400L
         private const val MAX_TAP_OBSERVATIONS = 32
         private const val SENTENCE_CONTEXT_CHARS = 128
+        private const val AUTOCORRECT_PUNCTUATION = ".,!?;:)"
         private const val NAV_MODE_GESTURAL = 2
         // One long-press symbol per QWERTY letter, in row order.
         private const val HOME_ROW_LONG_SYMBOLS = "@#\$%&-+()"

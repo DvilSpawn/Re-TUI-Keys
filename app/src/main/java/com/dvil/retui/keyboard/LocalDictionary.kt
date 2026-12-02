@@ -17,6 +17,13 @@ object LocalDictionary {
     private const val MAX_WORDS = 1200
     private const val MAX_WORD_LENGTH = 32
     private const val TYPO_MIN_LENGTH = 4
+    private const val AUTOCORRECT_EDIT_COST = 30_000
+    private const val AUTOCORRECT_MIN_WEIGHT = 20_000
+    private const val AUTOCORRECT_SHORT_MIN_WEIGHT = 80_000
+    private const val AUTOCORRECT_SPLIT_COST = 50_000
+    private const val AUTOCORRECT_SPLIT_MIN_WEIGHT = 60_000
+    private const val AUTOCORRECT_MARGIN = 3_000
+    private const val SPACE_NEIGHBOUR_KEYS = "cvbnm"
     private const val LATINIME_WORDLIST_GZIP_ASSET = "latinime/en_US_wordlist.combined.gz"
     private const val LATINIME_WORDLIST_PLAIN_ASSET = "latinime/en_US_wordlist.combined"
     private const val MAX_LATINIME_WORDS = 50_000
@@ -89,6 +96,7 @@ object LocalDictionary {
     @Volatile private var latinImeLoaded = false
     @Volatile private var latinImeStaticSet: Set<String>? = null
     @Volatile private var latinImeStaticIndex: StaticIndex? = null
+    @Volatile private var latinImeStaticWeights: Map<String, Int>? = null
     @Volatile private var cachedUserWordsRaw: String? = null
     @Volatile private var cachedUserWords: List<UserWordEntry> = emptyList()
     @Volatile private var cachedTapOffsetsRaw: String? = null
@@ -96,6 +104,12 @@ object LocalDictionary {
     @Volatile private var cachedNgramsRaw: String? = null
     @Volatile private var cachedNgrams: List<LearnedNgramEntry> = emptyList()
 
+    // Shorthand the word list lacks; autocorrect leaves these as typed.
+    private val chatShorthand = setOf(
+        "lol", "lmao", "lmfao", "rofl", "idk", "idc", "tbh", "brb", "btw", "omg", "omw", "imo", "imho",
+        "ngl", "smh", "ty", "tysm", "np", "ikr", "irl", "gg", "afk", "fyi", "asap", "rn", "nvm", "wtf",
+        "xd", "jk", "pls", "plz", "thx", "ttyl", "dm", "dms", "gtg", "hbu", "wyd", "fr", "ofc", "lmk"
+    )
     private val contractionShortcuts = mapOf(
         "im" to "i'm",
         "id" to "i'd",
@@ -202,13 +216,34 @@ object LocalDictionary {
         if (latinImeLoaded) return
         synchronized(this) {
             if (latinImeLoaded) return
-            val entries = loadLatinImeEntries(context)
-            if (entries.isNotEmpty()) {
-                latinImeStaticSet = entries.mapTo(HashSet(entries.size)) { it.word }
-                latinImeStaticIndex = buildStaticIndex(entries)
-            }
-            latinImeLoaded = true
+            installLatinImeEntries(loadLatinImeEntries(context))
         }
+    }
+
+    /** Loads the word list from [reader] instead of the app assets; for unit tests. */
+    internal fun preload(reader: BufferedReader) {
+        synchronized(this) {
+            installLatinImeEntries(reader.use { parseLatinImeEntries(it) })
+        }
+    }
+
+    /** Drops a word list loaded by [preload]; for unit tests. */
+    internal fun unloadForTest() {
+        synchronized(this) {
+            latinImeStaticSet = null
+            latinImeStaticWeights = null
+            latinImeStaticIndex = null
+            latinImeLoaded = false
+        }
+    }
+
+    private fun installLatinImeEntries(entries: List<StaticWordEntry>) {
+        if (entries.isNotEmpty()) {
+            latinImeStaticSet = entries.mapTo(HashSet(entries.size)) { it.word }
+            latinImeStaticWeights = entries.associate { it.word to it.weight }
+            latinImeStaticIndex = buildStaticIndex(entries)
+        }
+        latinImeLoaded = true
     }
 
     fun suggest(
@@ -312,6 +347,158 @@ object LocalDictionary {
             .sortedWith(compareByDescending<RankedCandidate> { it.score }.thenBy { it.word })
             .take(safeLimit)
             .map { formatSuggestion(rawWord, it.word) }
+    }
+
+    /**
+     * What space should turn a finished word into, or null to leave it as typed. Only words Keys
+     * does not know are changed: to the likeliest close word, or to two words typed without the
+     * space between them ("ofthe", or "thisnis" where n was hit for space).
+     */
+    fun autocorrect(
+        prefs: SharedPreferences,
+        rawWord: String,
+        tapPoints: List<GlidePoint> = emptyList(),
+        keyCenters: Map<Char, GlidePoint> = emptyMap()
+    ): String? {
+        val typed = rawWord.trim()
+        if (typed.isEmpty() || typed.any { !isWordChar(it) }) return null
+        if (typed == "i") return "I"
+        if (typed.length < 2) return null
+        // Capitals past the first letter read as a name, acronym or brand.
+        if (typed.drop(1).any { it.isUpperCase() }) return null
+        val word = normalizeWord(typed) ?: return null
+        if (word in chatShorthand || containsKnownWord(prefs, word)) return null
+        val key = dictionarySearchKey(word)
+        if (!word.contains('\'')) contractionShortcuts[key]?.let { return formatSuggestion(typed, it) }
+
+        val single = bestCloseWord(key, readEntries(prefs), tapPoints, keyCenters)
+        val split = bestSplit(key)
+        val chosen = when {
+            split != null && (single == null || split.score >= single.score) -> split.word
+            single != null -> single.word
+            else -> return null
+        }
+        val words = chosen.split(' ')
+        return (listOf(formatSuggestion(typed, words.first())) + words.drop(1).map { displaySplitWord(it) })
+            .joinToString(" ")
+    }
+
+    private fun displaySplitWord(word: String): String = if (word == "i") "I" else displayWord(word)
+
+    private fun bestCloseWord(
+        key: String,
+        userWords: List<UserWordEntry>,
+        tapPoints: List<GlidePoint>,
+        keyCenters: Map<Char, GlidePoint>
+    ): RankedCandidate? {
+        val maxCost = when {
+            key.length <= 3 -> 1.0f
+            key.length <= 5 -> 1.6f
+            else -> 2.2f
+        }
+        // Short words have many neighbours; only jump to a common one.
+        val minWeight = if (key.length <= 3) AUTOCORRECT_SHORT_MIN_WEIGHT else AUTOCORRECT_MIN_WEIGHT
+        val maxLengthChange = if (key.length >= 6) 2 else 1
+        val ranked = HashMap<String, Int>()
+
+        fun consider(word: String, compact: String, weight: Int) {
+            if (abs(compact.length - key.length) > maxLengthChange) return
+            val cost = typoCost(key, compact, maxCost)
+            if (cost > maxCost) return
+            val score = weight - (cost * AUTOCORRECT_EDIT_COST).toInt() +
+                tapPositionBonus(key, compact, tapPoints, keyCenters) / 3
+            if (score > (ranked[word] ?: Int.MIN_VALUE)) ranked[word] = score
+        }
+
+        staticTypoCandidates(key, maxLengthChange).forEach { entry ->
+            if (entry.weight >= minWeight) consider(entry.word, entry.searchKey, entry.weight)
+        }
+        userWords.forEach { entry ->
+            consider(entry.word, dictionarySearchKey(entry.word), 60_000 + (entry.frequency * 2_000).coerceAtMost(60_000))
+        }
+        val sorted = ranked.entries.sortedByDescending { it.value }
+        val best = sorted.firstOrNull() ?: return null
+        val runnerUp = sorted.getOrNull(1)?.value
+        // Two near-equal guesses: leave the word for the user to pick from the strip.
+        if (runnerUp != null && best.value - runnerUp < AUTOCORRECT_MARGIN) return null
+        return RankedCandidate(best.key, best.value)
+    }
+
+    private fun bestSplit(key: String): RankedCandidate? {
+        if (key.length < 4) return null
+        var best: RankedCandidate? = null
+        fun consider(left: String, right: String) {
+            val leftWeight = splitWeight(left) ?: return
+            val rightWeight = splitWeight(right) ?: return
+            val score = minOf(leftWeight, rightWeight) - AUTOCORRECT_SPLIT_COST
+            if (best == null || score > best!!.score) best = RankedCandidate("$left $right", score)
+        }
+        for (index in 1 until key.length) {
+            consider(key.substring(0, index), key.substring(index))
+            // A bottom-row letter in the middle is often a thumb that hit just above the space bar.
+            if (key[index] in SPACE_NEIGHBOUR_KEYS && index < key.length - 1) {
+                consider(key.substring(0, index), key.substring(index + 1))
+            }
+        }
+        return best
+    }
+
+    private fun splitWeight(part: String): Int? {
+        if (part.length == 1 && part != "a" && part != "i") return null
+        val weight = staticWeight(part) ?: return null
+        return weight.takeIf { it >= AUTOCORRECT_SPLIT_MIN_WEIGHT }
+    }
+
+    private fun staticWeight(word: String): Int? {
+        return latinImeStaticWeights?.get(word) ?: if (builtInSet.contains(word)) builtInWeight[word] ?: 8_000 else null
+    }
+
+    /**
+     * Edit cost from [typed] to [candidate] in "typos": a slip to a neighbouring key, a swapped
+     * pair or a doubled letter cost less than an unrelated change. Stops early above [limit].
+     */
+    private fun typoCost(typed: String, candidate: String, limit: Float): Float {
+        val rows = typed.length + 1
+        val cols = candidate.length + 1
+        val cost = Array(rows) { FloatArray(cols) }
+        for (i in 0 until rows) cost[i][0] = i * 1.4f
+        for (j in 0 until cols) cost[0][j] = j * 1.4f
+        var previousRowMin = 0f
+        for (i in 1 until rows) {
+            var rowMin = Float.MAX_VALUE
+            for (j in 1 until cols) {
+                val t = typed[i - 1]
+                val c = candidate[j - 1]
+                val substitute = cost[i - 1][j - 1] + if (t == c) 0f else substitutionCost(t, c)
+                // Typed an extra letter: cheap when it doubles a neighbour or sits next to the intended key.
+                val extra = cost[i - 1][j] + when {
+                    i >= 2 && typed[i - 2] == t -> 0.7f
+                    keyDistance(t, c) <= 1.2f -> 1.0f
+                    else -> 1.4f
+                }
+                // Missed a letter: cheap when it is a doubled letter.
+                val missed = cost[i][j - 1] + if (j >= 2 && candidate[j - 2] == c) 0.7f else 1.4f
+                var best = minOf(substitute, extra, missed)
+                if (i >= 2 && j >= 2 && t == candidate[j - 2] && typed[i - 2] == c) {
+                    best = minOf(best, cost[i - 2][j - 2] + 1.0f)
+                }
+                cost[i][j] = best
+                rowMin = minOf(rowMin, best)
+            }
+            // A swap reaches back two rows, so give up only once two rows in a row are over.
+            if (rowMin > limit && previousRowMin > limit) return Float.MAX_VALUE
+            previousRowMin = rowMin
+        }
+        return cost[typed.length][candidate.length]
+    }
+
+    private fun substitutionCost(typed: Char, intended: Char): Float {
+        val distance = keyDistance(typed, intended)
+        return when {
+            distance <= 1.2f -> 1.0f
+            distance <= 2.2f -> 1.6f
+            else -> 2.2f
+        }
     }
 
     fun recordTapOffsets(
@@ -657,11 +844,19 @@ object LocalDictionary {
     }
 
     private fun loadLatinImeEntries(context: Context): List<StaticWordEntry> {
-        val out = LinkedHashMap<String, Int>()
         return try {
             val reader = openLatinImeReader(context) ?: return emptyList()
-            reader.use {
-                for (line in it.lineSequence()) {
+            reader.use { parseLatinImeEntries(it) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun parseLatinImeEntries(reader: BufferedReader): List<StaticWordEntry> {
+        val out = LinkedHashMap<String, Int>()
+        return try {
+            run {
+                for (line in reader.lineSequence()) {
                     if (out.size >= MAX_LATINIME_WORDS) break
                     val trimmed = line.trim()
                     if (!trimmed.startsWith("word=")) continue

@@ -48,6 +48,8 @@
     <string name="setting_clipboard_retention_days">Clipboard clear after</string>
     <string name="setting_clipboard_retention_days_summary">Automatically removes locally saved clipboard entries after this many days.</string>
     <string name="setting_clipboard_retention_suffix">days</string>
+    <string name="setting_auto_correct">Auto-correct</string>
+    <string name="setting_auto_correct_summary">Space and punctuation fix misspelled words and split run-together words. Backspace right after undoes it and keeps your word.</string>
     <string name="setting_delete_whole_word">Delete whole word</string>
     <string name="setting_delete_whole_word_summary">Backspace removes the word before the cursor when possible.</string>
     <string name="setting_double_space_period">Smart sentence assist</string>
