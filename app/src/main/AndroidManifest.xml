@@ -81,5 +81,7 @@
                 android:name="android.view.im"
                 android:resource="@xml/method" />
         </service>
+        <!-- Lets Android and adb measure release builds (startup profiles, simpleperf); no data access. -->
+        <profileable android:shell="true" />
     </application>
 </manifest>
