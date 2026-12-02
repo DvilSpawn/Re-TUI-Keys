@@ -25,8 +25,9 @@ Source: https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.1
 
 Bundled inside sherpa-onnx as `libonnxruntime.so`. Copyright (c) Microsoft Corporation.
 MIT License (`LICENSES/onnxruntime-MIT.txt`). ONNX Runtime includes further third-party
-components; their notices are in ONNX Runtime's `ThirdPartyNotices.txt`, which the build fetches
-(pinned by SHA-256) and packages into the app.
+components; their notices are in ONNX Runtime's `ThirdPartyNotices.txt`, kept at
+`LICENSES/onnxruntime-ThirdPartyNotices.txt` (copied from the onnxruntime 1.28.0 PyPI wheel, as the
+GitHub repository no longer serves it) and packaged into the app.
 Source: https://github.com/microsoft/onnxruntime/tree/v1.28.2
 
 ## Silero VAD
