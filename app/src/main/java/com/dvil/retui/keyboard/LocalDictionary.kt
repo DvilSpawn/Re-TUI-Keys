@@ -94,7 +94,6 @@ object LocalDictionary {
     }
     private val fallbackStaticIndex by lazy { buildStaticIndex(fallbackStaticEntries) }
     @Volatile private var latinImeLoaded = false
-    @Volatile private var latinImeStaticSet: Set<String>? = null
     @Volatile private var latinImeStaticIndex: StaticIndex? = null
     @Volatile private var latinImeStaticWeights: Map<String, Int>? = null
     @Volatile private var cachedUserWordsRaw: String? = null
@@ -231,7 +230,6 @@ object LocalDictionary {
     /** Drops a word list loaded by [preload]; for unit tests. */
     internal fun unloadForTest() {
         synchronized(this) {
-            latinImeStaticSet = null
             latinImeStaticWeights = null
             latinImeStaticIndex = null
             latinImeLoaded = false
@@ -240,7 +238,6 @@ object LocalDictionary {
 
     private fun installLatinImeEntries(entries: List<StaticWordEntry>) {
         if (entries.isNotEmpty()) {
-            latinImeStaticSet = entries.mapTo(HashSet(entries.size)) { it.word }
             latinImeStaticWeights = entries.associate { it.word to it.weight }
             latinImeStaticIndex = buildStaticIndex(entries)
         }
@@ -981,7 +978,7 @@ object LocalDictionary {
     }
 
     private fun isStaticWord(word: String): Boolean {
-        return latinImeStaticSet?.contains(word) == true || builtInSet.contains(word)
+        return latinImeStaticWeights?.containsKey(word) == true || builtInSet.contains(word)
     }
 
     private fun staticIndex(): StaticIndex {
@@ -1832,7 +1829,8 @@ private data class LearnedNgramEntry(
 private data class StaticWordEntry(
     val word: String,
     val weight: Int,
-    val searchKey: String = dictionarySearchKey(word)
+    // Most keys equal the word; sharing the string saves a copy per word (~160k).
+    val searchKey: String = dictionarySearchKey(word).let { if (it == word) word else it }
 )
 
 private data class StaticIndex(
