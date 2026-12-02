@@ -108,7 +108,8 @@ object LocalDictionary {
     private val chatShorthand = setOf(
         "lol", "lmao", "lmfao", "rofl", "idk", "idc", "tbh", "brb", "btw", "omg", "omw", "imo", "imho",
         "ngl", "smh", "ty", "tysm", "np", "ikr", "irl", "gg", "afk", "fyi", "asap", "rn", "nvm", "wtf",
-        "xd", "jk", "pls", "plz", "thx", "ttyl", "dm", "dms", "gtg", "hbu", "wyd", "fr", "ofc", "lmk"
+        "xd", "jk", "pls", "plz", "thx", "ttyl", "dm", "dms", "gtg", "hbu", "wyd", "fr", "ofc", "lmk",
+        "hmm", "hmmm", "mhm", "uh", "um", "umm", "ugh", "aww", "ooh", "heh"
     )
     private val contractionShortcuts = mapOf(
         "im" to "i'm",
@@ -392,7 +393,7 @@ object LocalDictionary {
         keyCenters: Map<Char, GlidePoint>
     ): RankedCandidate? {
         val maxCost = when {
-            key.length <= 3 -> 1.0f
+            key.length <= 3 -> 1.4f
             key.length <= 5 -> 1.6f
             else -> 2.2f
         }
@@ -400,13 +401,19 @@ object LocalDictionary {
         val minWeight = if (key.length <= 3) AUTOCORRECT_SHORT_MIN_WEIGHT else AUTOCORRECT_MIN_WEIGHT
         val maxLengthChange = if (key.length >= 6) 2 else 1
         val ranked = HashMap<String, Int>()
+        val typedTapBonus = tapPositionBonus(key, key, tapPoints, keyCenters)
 
         fun consider(word: String, compact: String, weight: Int) {
             if (abs(compact.length - key.length) > maxLengthChange) return
             val cost = typoCost(key, compact, maxCost)
             if (cost > maxCost) return
-            val score = weight - (cost * AUTOCORRECT_EDIT_COST).toInt() +
-                tapPositionBonus(key, compact, tapPoints, keyCenters) / 3
+            // Taps count only where the candidate explains them worse than the letters typed.
+            val tapPenalty = if (compact.length == key.length) {
+                (tapPositionBonus(key, compact, tapPoints, keyCenters) - typedTapBonus) / 3
+            } else {
+                0
+            }
+            val score = weight - (cost * AUTOCORRECT_EDIT_COST).toInt() + tapPenalty
             if (score > (ranked[word] ?: Int.MIN_VALUE)) ranked[word] = score
         }
 
@@ -461,23 +468,31 @@ object LocalDictionary {
         val rows = typed.length + 1
         val cols = candidate.length + 1
         val cost = Array(rows) { FloatArray(cols) }
-        for (i in 0 until rows) cost[i][0] = i * 1.4f
-        for (j in 0 until cols) cost[0][j] = j * 1.4f
+        // An extra or missing letter before the word's first letter is a rare slip.
+        for (i in 1 until rows) cost[i][0] = 0.4f + i * 1.4f
+        for (j in 1 until cols) cost[0][j] = 0.4f + j * 1.4f
         var previousRowMin = 0f
         for (i in 1 until rows) {
             var rowMin = Float.MAX_VALUE
             for (j in 1 until cols) {
                 val t = typed[i - 1]
                 val c = candidate[j - 1]
-                val substitute = cost[i - 1][j - 1] + if (t == c) 0f else substitutionCost(t, c)
-                // Typed an extra letter: cheap when it doubles a neighbour or sits next to the intended key.
+                // People rarely miss the first letter, so changing it costs more.
+                val substitute = cost[i - 1][j - 1] + when {
+                    t == c -> 0f
+                    i == 1 && j == 1 -> substitutionCost(t, c) + 0.4f
+                    else -> substitutionCost(t, c)
+                }
+                // Typed an extra letter: cheap when it doubles a neighbour, trails the word or sits next
+                // to the intended key; dear before the first letter, which people rarely get wrong.
                 val extra = cost[i - 1][j] + when {
                     i >= 2 && typed[i - 2] == t -> 0.7f
+                    i == rows - 1 && j == cols - 1 -> 1.0f
                     keyDistance(t, c) <= 1.2f -> 1.0f
                     else -> 1.4f
                 }
                 // Missed a letter: cheap when it is a doubled letter.
-                val missed = cost[i][j - 1] + if (j >= 2 && candidate[j - 2] == c) 0.7f else 1.4f
+                val missed = cost[i][j - 1] + if (j >= 2 && candidate[j - 2] == c) 0.5f else 1.4f
                 var best = minOf(substitute, extra, missed)
                 if (i >= 2 && j >= 2 && t == candidate[j - 2] && typed[i - 2] == c) {
                     best = minOf(best, cost[i - 2][j - 2] + 1.0f)

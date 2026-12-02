@@ -35,7 +35,8 @@ class AutocorrectTest {
             "dont" to "don't", "wont" to "won't", "im" to "I'm", "ive" to "I've", "youre" to "you're", "i" to "I",
             "Teh" to "The", "Dont" to "Don't",
             "thisnis" to "this is", "ofthe" to "of the", "inthe" to "in the", "itnis" to "it is",
-            "Thisnis" to "This is", "andthe" to "and the"
+            "Thisnis" to "This is", "andthe" to "and the",
+            "hellow" to "hello", "Hellow" to "Hello", "thanksw" to "thanks", "goodd" to "good", "hrllo" to "hello"
         )
 
         // Real words, names, slang and shorthand that must be left as typed.
