@@ -1801,13 +1801,14 @@ class RetuiKeyboardService : InputMethodService() {
 
     private fun accentVariantsFor(ch: Char): List<String> {
         val variants = when (ch.lowercaseChar()) {
-            'a' -> listOf("á", "à", "â", "ä", "æ", "å", "ã")
+            'a' -> listOf("á", "à", "â", "ä", "æ", "å", "ã", "ă")
             'c' -> listOf("ç")
             'e' -> listOf("é", "è", "ê", "ë")
             'i' -> listOf("í", "ì", "î", "ï")
             'n' -> listOf("ñ")
             'o' -> listOf("ó", "ò", "ô", "ö", "œ", "ø", "õ")
-            's' -> listOf("ß")
+            's' -> listOf("ß", "ș")
+            't' -> listOf("ț")
             'u' -> listOf("ú", "ù", "û", "ü")
             else -> emptyList()
         }
@@ -4484,11 +4485,12 @@ class RetuiKeyboardService : InputMethodService() {
         val shortcutsChanged = source == ThemeSource.LAUNCHER && applyLauncherShortcuts(bundle)
         if (source == ThemeSource.LAUNCHER) {
             if (containsThemeValue(bundle)) {
-                val launcherTheme = themeFromBundle(
-                    readThemeSnapshot(KeyboardPrefs.KEY_THEME_LAUNCHER_PREFIX, ThemeState()),
-                    bundle
-                )
-                saveThemeSnapshot(launcherTheme, KeyboardPrefs.KEY_THEME_LAUNCHER_PREFIX)
+                val storedTheme = readThemeSnapshot(KeyboardPrefs.KEY_THEME_LAUNCHER_PREFIX, ThemeState())
+                val launcherTheme = themeFromBundle(storedTheme, bundle)
+                // Sent on every input focus; only write when the launcher's theme actually changed.
+                if (launcherTheme != storedTheme) {
+                    saveThemeSnapshot(launcherTheme, KeyboardPrefs.KEY_THEME_LAUNCHER_PREFIX)
+                }
                 if (!hasKeyboardThemeOverride()) {
                     theme = launcherTheme
                 }

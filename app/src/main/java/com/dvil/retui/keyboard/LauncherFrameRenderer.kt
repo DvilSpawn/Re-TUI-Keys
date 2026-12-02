@@ -129,6 +129,13 @@ internal class LauncherFrameRenderer private constructor(
             bundle.getString(RetuiVisualContract.FRAME_MODE_CENTER).orEmpty(),
             bundle.getString(RetuiVisualContract.FRAME_FILTERING).orEmpty()
         )
+        // The launcher resends every frame on each input focus. Image IDs are the SHA-256 of the PNG,
+        // so artwork already decoded and on disk needs no IPC read, hash, decode or fsync'd rewrite.
+        val cached = sources.get(imageId)
+        if (cached != null && !cached.isRecycled && artworkFile(imageId).isFile) {
+            spec.validate(cached.width, cached.height)
+            return RoleState(assetId, imageId, spec)
+        }
         val bytes = readPng(uri)
         require(sha256(bytes) == imageId) { "frame PNG hash does not match frame_image_id" }
         val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("unable to decode frame PNG")
