@@ -1875,7 +1875,7 @@ object LocalDictionary {
     }
 }
 
-private fun dictionarySearchKey(word: String): String {
+internal fun dictionarySearchKey(word: String): String {
     val decomposed = Normalizer.normalize(word, Normalizer.Form.NFD)
     val out = StringBuilder(decomposed.length)
     decomposed.forEach { char ->
