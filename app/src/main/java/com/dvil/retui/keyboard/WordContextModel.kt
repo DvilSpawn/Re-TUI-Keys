@@ -9,8 +9,20 @@ import kotlin.math.exp
 import kotlin.math.ln
 
 /**
- * How often English words follow each other, read in place from a packed file (`pack.py` in the
- * word-pair project writes it and documents the layout). Mapped from the APK, so it takes no heap.
+ * How often English words follow each other, read in place from a packed file. Mapped from the APK,
+ * so it takes no heap.
+ *
+ * Little endian, each section padded to 4 bytes. N words, B pairs, M triple contexts, T triples:
+ * - "RKW1", then N, B, M, T as int32
+ * - int32[N+1] where each word's text starts, then the UTF-8 text, words sorted by bytes
+ * - uint16[N] rarity, -ln(probability) * 1000
+ * - int32[N+1] where each word's pairs start, int32[N] the sum of their counts
+ * - uint16[B] the next word, ascending per context, then uint8[B] round(ln(count) * 20)
+ * - int32[M] the pair each triple context is, ascending, int32[M+1] where its triples start,
+ *   int32[M] the sum of their counts
+ * - uint16[T] the next word, then uint8[T] its count, as for pairs
+ *
+ * "<s>" is a word too: it stands for the start of a sentence.
  */
 internal class WordContextModel(source: ByteBuffer) {
     companion object {

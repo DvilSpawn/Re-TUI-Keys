@@ -48,6 +48,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.Window
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
@@ -272,6 +273,15 @@ class RetuiKeyboardService : InputMethodService() {
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onConfigureWindow(win: Window, isFullscreen: Boolean, isCandidatesOnly: Boolean) {
+        try {
+            super.onConfigureWindow(win, isFullscreen, isCandidatesOnly)
+        } catch (_: IllegalArgumentException) {
+            // The system can hide the keyboard after its window was detached. The size is recorded
+            // by then and takes effect when the window attaches.
+        }
+    }
 
     override fun onUpdateSelection(
         oldSelStart: Int,
