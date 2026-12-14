@@ -49,7 +49,7 @@
     <string name="setting_clipboard_retention_days_summary">Automatically removes locally saved clipboard entries after this many days.</string>
     <string name="setting_clipboard_retention_suffix">days</string>
     <string name="setting_auto_correct">Auto-correct</string>
-    <string name="setting_auto_correct_summary">Space and punctuation fix misspelled words and split run-together words. Backspace right after undoes it and keeps your word.</string>
+    <string name="setting_auto_correct_summary">Space and punctuation fix misspelled English words and split run-together words. Backspace right after undoes it and keeps your word.</string>
     <string name="setting_delete_whole_word">Delete whole word</string>
     <string name="setting_delete_whole_word_summary">Backspace removes the word before the cursor when possible.</string>
     <string name="setting_double_space_period">Smart sentence assist</string>
@@ -85,5 +85,5 @@
     <string name="setting_reset_layout">Reset layout</string>
     <string name="update_notice">Re:TUI Keys was updated. Open its settings to see what\'s new.</string>
     <!-- One blank line between sections; the first line of each section is its heading. -->
-    <string name="changelog_release_highlights" formatted="false">"FIXED\n- The keyboard no longer crashes when the screen or system settings change while it is closed.\n- Key borders now follow the launcher\'s borders switch.\n- Words typed in password fields are no longer learned.\n\nADDED\n- Learned corrections: fix a word twice and your fix becomes the first suggestion. Edit them under Settings, Dictionary.\n- Near voice only: on-phone voice typing skips people talking in the background.\n- Privacy policy, under Settings, System &amp; data.\n- First-install setup. Run it again from Settings, System &amp; data.\n- This page, shown once after each update."</string>
+    <string name="changelog_release_highlights" formatted="false">"ADDED\n- Auto-correct (English): space and punctuation fix misspelled words and split run-together ones. Backspace right after puts your word back and keeps it.\n- Common typos like helo, alot and tounge get the right word.\n- On from the start only if every language on your phone is English. Switch it above or under Settings, Suggestions &amp; correction.\n- Romanian letters: long-press A for ă, S for ș and T for ț.\n\nFIXED\n- Opening the keyboard does less work, so it costs less battery.\n- The word list takes less memory."</string>
 </resources>

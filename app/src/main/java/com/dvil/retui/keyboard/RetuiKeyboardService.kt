@@ -89,7 +89,7 @@ class RetuiKeyboardService : InputMethodService() {
         glideDiagnostics = KeyboardPrefs.DEFAULT_GLIDE_DIAGNOSTICS,
         glideTyping = KeyboardPrefs.DEFAULT_GLIDE_TYPING,
         deleteWholeWord = KeyboardPrefs.DEFAULT_DELETE_WHOLE_WORD,
-        autoCorrect = KeyboardPrefs.DEFAULT_AUTO_CORRECT,
+        autoCorrect = false,
         doubleSpacePeriod = KeyboardPrefs.DEFAULT_DOUBLE_SPACE_PERIOD,
         learnLocalWords = KeyboardPrefs.DEFAULT_LEARN_LOCAL_WORDS,
         localSuggestions = KeyboardPrefs.DEFAULT_LOCAL_SUGGESTIONS,

@@ -9,7 +9,7 @@ storage with manual backup and restore.
 
 ## Current Status
 
-- Version: `1.0.1`
+- Version: `1.1.0`
 - Package: `com.dvil.retui.keys` (GitHub builds up to 0.2.0 used
   `com.dvil.retui.keyboard`; see "Moving from 0.2.0 or earlier" below)
 - Minimum Android version: API 26
@@ -44,6 +44,8 @@ dependencies.
 - Long-press `.` opens a scrollable local emoji keyboard using the Unicode
   fully-qualified emoji list in CLDR order.
 - Local suggestion strip above the keyboard.
+- English auto-correct on space and punctuation, undone by one backspace. Starts on
+  when every phone language is English, and stays off while a language pack is active.
 - User dictionary with visible local word list in settings.
 - Manual dictionary add/remove, backup, and restore.
 - Importable data-only language packs with an in-keyboard language switcher.

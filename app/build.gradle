@@ -58,8 +58,8 @@ android {
         applicationId = "com.dvil.retui.keys"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "1.0.1"
+        versionCode = 42
+        versionName = "1.1.0"
     }
 
     // GitHub releases ship one APK per CPU type. Play builds use the app bundle, which splits on its

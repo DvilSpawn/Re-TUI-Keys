@@ -1,6 +1,7 @@
 package com.dvil.retui.keyboard
 
 import android.content.SharedPreferences
+import android.os.LocaleList
 
 object KeyboardPrefs {
     const val PREFS_NAME = "retui_keyboard"
@@ -54,7 +55,6 @@ object KeyboardPrefs {
     const val DEFAULT_GLIDE_DIAGNOSTICS = false
     const val DEFAULT_GLIDE_TYPING = false
     const val DEFAULT_DELETE_WHOLE_WORD = false
-    const val DEFAULT_AUTO_CORRECT = true
     const val DEFAULT_DOUBLE_SPACE_PERIOD = true
     const val DEFAULT_LEARN_LOCAL_WORDS = true
     const val DEFAULT_LOCAL_SUGGESTIONS = true
@@ -67,6 +67,14 @@ object KeyboardPrefs {
     const val DEFAULT_SPLIT_KEYBOARD = false
     const val DEFAULT_STROKE_WIDTH_DP = 1
     const val DEFAULT_VIBRATE_ON_KEYPRESS = false
+
+    /** The word list is English, so auto-correct starts on only when every phone language is English. */
+    fun defaultAutoCorrect(): Boolean {
+        val locales = LocaleList.getDefault()
+        return allEnglish((0 until locales.size()).map { locales[it].language })
+    }
+
+    internal fun allEnglish(languages: List<String>): Boolean = languages.isNotEmpty() && languages.all { it == "en" }
 
     fun readLayout(prefs: SharedPreferences): KeyboardLayoutSettings {
         val legacyMargin = prefs.getInt(KEY_LEGACY_OUTER_MARGIN_DP, DEFAULT_HORIZONTAL_MARGIN_DP)
@@ -96,7 +104,7 @@ object KeyboardPrefs {
             glideDiagnostics = prefs.getBoolean(KEY_GLIDE_DIAGNOSTICS, DEFAULT_GLIDE_DIAGNOSTICS),
             glideTyping = prefs.getBoolean(KEY_GLIDE_TYPING, DEFAULT_GLIDE_TYPING),
             deleteWholeWord = prefs.getBoolean(KEY_DELETE_WHOLE_WORD, DEFAULT_DELETE_WHOLE_WORD),
-            autoCorrect = prefs.getBoolean(KEY_AUTO_CORRECT, DEFAULT_AUTO_CORRECT),
+            autoCorrect = prefs.getBoolean(KEY_AUTO_CORRECT, defaultAutoCorrect()),
             doubleSpacePeriod = prefs.getBoolean(KEY_DOUBLE_SPACE_PERIOD, DEFAULT_DOUBLE_SPACE_PERIOD),
             learnLocalWords = prefs.getBoolean(KEY_LEARN_LOCAL_WORDS, DEFAULT_LEARN_LOCAL_WORDS),
             localSuggestions = prefs.getBoolean(KEY_LOCAL_SUGGESTIONS, DEFAULT_LOCAL_SUGGESTIONS),
@@ -135,7 +143,7 @@ object KeyboardPrefs {
             .putBoolean(KEY_GLIDE_DIAGNOSTICS, DEFAULT_GLIDE_DIAGNOSTICS)
             .putBoolean(KEY_GLIDE_TYPING, DEFAULT_GLIDE_TYPING)
             .putBoolean(KEY_DELETE_WHOLE_WORD, DEFAULT_DELETE_WHOLE_WORD)
-            .putBoolean(KEY_AUTO_CORRECT, DEFAULT_AUTO_CORRECT)
+            .remove(KEY_AUTO_CORRECT)
             .putBoolean(KEY_DOUBLE_SPACE_PERIOD, DEFAULT_DOUBLE_SPACE_PERIOD)
             .putBoolean(KEY_LEARN_LOCAL_WORDS, DEFAULT_LEARN_LOCAL_WORDS)
             .putBoolean(KEY_LOCAL_SUGGESTIONS, DEFAULT_LOCAL_SUGGESTIONS)

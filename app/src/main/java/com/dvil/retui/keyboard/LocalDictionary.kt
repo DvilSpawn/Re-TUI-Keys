@@ -110,6 +110,13 @@ object LocalDictionary {
         "xd", "jk", "pls", "plz", "thx", "ttyl", "dm", "dms", "gtg", "hbu", "wyd", "fr", "ofc", "lmk",
         "hmm", "hmmm", "mhm", "uh", "um", "umm", "ugh", "aww", "ooh", "heh"
     )
+    // Frequent misspellings whose nearest word by keys is the wrong one.
+    private val commonMisspellings = mapOf(
+        "alot" to "a lot",
+        "helo" to "hello",
+        "sence" to "sense",
+        "tounge" to "tongue"
+    )
     private val contractionShortcuts = mapOf(
         "im" to "i'm",
         "id" to "i'd",
@@ -123,9 +130,11 @@ object LocalDictionary {
         "hadnt" to "hadn't",
         "hasnt" to "hasn't",
         "havent" to "haven't",
+        "hes" to "he's",
         "isnt" to "isn't",
         "its" to "it's",
         "lets" to "let's",
+        "shes" to "she's",
         "shouldnt" to "shouldn't",
         "thats" to "that's",
         "theres" to "there's",
@@ -366,7 +375,10 @@ object LocalDictionary {
         if (typed.drop(1).any { it.isUpperCase() }) return null
         val word = normalizeWord(typed) ?: return null
         if (word in chatShorthand || containsKnownWord(prefs, word)) return null
+        // Accented letters are typed on purpose, in words the English list does not cover.
+        if (word.any { it.code > 127 }) return null
         val key = dictionarySearchKey(word)
+        commonMisspellings[key]?.let { return formatSuggestion(typed, it) }
         if (!word.contains('\'')) contractionShortcuts[key]?.let { return formatSuggestion(typed, it) }
 
         val single = bestCloseWord(key, readEntries(prefs), tapPoints, keyCenters)

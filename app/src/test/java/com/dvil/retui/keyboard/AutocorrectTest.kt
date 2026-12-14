@@ -36,7 +36,8 @@ class AutocorrectTest {
             "Teh" to "The", "Dont" to "Don't",
             "thisnis" to "this is", "ofthe" to "of the", "inthe" to "in the", "itnis" to "it is",
             "Thisnis" to "This is", "andthe" to "and the",
-            "hellow" to "hello", "Hellow" to "Hello", "thanksw" to "thanks", "goodd" to "good", "hrllo" to "hello"
+            "hellow" to "hello", "Hellow" to "Hello", "thanksw" to "thanks", "goodd" to "good", "hrllo" to "hello",
+            "helo" to "hello", "alot" to "a lot", "Alot" to "A lot", "hes" to "he's", "shes" to "she's"
         )
 
         // Real words, names, slang and shorthand that must be left as typed.
@@ -44,7 +45,7 @@ class AutocorrectTest {
             "the", "form", "from", "there", "their", "its", "ill", "well", "were", "cant",
             "lol", "ok", "okay", "gonna", "wanna", "yeah", "hmm", "NASA", "iPhone", "GitHub",
             "retui", "termux", "kotlin", "sudo", "brb", "idk", "tbh",
-            "xd", "haha", "emoji", "wifi", "url"
+            "xd", "haha", "emoji", "wifi", "url", "mâine", "când", "să", "über", "señor"
         )
     }
 
@@ -68,6 +69,13 @@ class AutocorrectTest {
         }
         changed.forEach { println("  changed: $it") }
         assertTrue("changed words it should keep:\n${changed.joinToString("\n")}", changed.size <= keeps.size / 10)
+    }
+
+    @Test
+    fun startsOnOnlyWhenEveryPhoneLanguageIsEnglish() {
+        assertTrue(KeyboardPrefs.allEnglish(listOf("en", "en")))
+        assertEquals(false, KeyboardPrefs.allEnglish(listOf("en", "ro")))
+        assertEquals(false, KeyboardPrefs.allEnglish(listOf("de")))
     }
 
     @Test

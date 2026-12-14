@@ -553,7 +553,7 @@ class KeyboardSettingsActivity : ComponentActivity() {
             label = getString(R.string.setting_auto_correct),
             summary = getString(R.string.setting_auto_correct_summary),
             key = KeyboardPrefs.KEY_AUTO_CORRECT,
-            defaultValue = KeyboardPrefs.DEFAULT_AUTO_CORRECT
+            defaultValue = KeyboardPrefs.defaultAutoCorrect()
         )
         addTerminalToggle(
             parent = list,
@@ -1572,12 +1572,10 @@ class KeyboardSettingsActivity : ComponentActivity() {
         addStaticHeader(parent, "Your call")
         addTerminalToggle(
             parent = parent,
-            label = "Near voice only",
-            summary = "New. Skips quieter talk nearby.",
-            key = VoiceFilter.KEY,
-            defaultValue = true,
-            initialValue = VoiceFilter.mode(prefs) == VoiceFilter.NEAR,
-            onChanged = { on -> prefs.edit().putString(VoiceFilter.KEY, if (on) VoiceFilter.NEAR else VoiceFilter.OFF).apply() }
+            label = getString(R.string.setting_auto_correct),
+            summary = "New. Fixes English typos on space and punctuation.",
+            key = KeyboardPrefs.KEY_AUTO_CORRECT,
+            defaultValue = KeyboardPrefs.defaultAutoCorrect()
         )
         getString(R.string.changelog_release_highlights).trim().split("\n\n").forEach { section ->
             val lines = section.trim().lines()
