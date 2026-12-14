@@ -23,6 +23,16 @@ object LocalDictionary {
     private const val AUTOCORRECT_SPLIT_COST = 50_000
     private const val AUTOCORRECT_SPLIT_MIN_WEIGHT = 60_000
     private const val AUTOCORRECT_MARGIN = 3_000
+    // Word weights are logarithmic, 720 per step of 15%, so this turns a ln ratio into weight.
+    private const val AUTOCORRECT_CONTEXT_WEIGHT = 5_150f
+    // A word seen this often after the previous ones is evidence, not chance.
+    private const val CONTEXT_MIN_SEEN = 5
+    private const val CONTEXT_EXTRA_COST = 0.6f
+    // Real words give way only when rarer than 1 in 100,000 and 30 times rarer than the replacement.
+    private const val REAL_WORD_MIN_RARITY = 11.5f
+    private const val REAL_WORD_RARITY_GAP = 3.4f
+    private const val REAL_WORD_SLIP_COST = 8f
+    private const val REAL_WORD_MIN_GAIN = 8f
     private const val SPACE_NEIGHBOUR_KEYS = "cvbnm"
     private const val LATINIME_WORDLIST_GZIP_ASSET = "latinime/en_US_wordlist.combined.gz"
     private const val LATINIME_WORDLIST_PLAIN_ASSET = "latinime/en_US_wordlist.combined"
@@ -94,6 +104,7 @@ object LocalDictionary {
     }
     private val fallbackStaticIndex by lazy { buildStaticIndex(fallbackStaticEntries) }
     @Volatile private var latinImeLoaded = false
+    @Volatile private var wordContext: WordContextModel? = null
     @Volatile private var latinImeStaticIndex: StaticIndex? = null
     @Volatile private var latinImeStaticWeights: Map<String, Int>? = null
     @Volatile private var cachedUserWordsRaw: String? = null
@@ -226,13 +237,15 @@ object LocalDictionary {
         synchronized(this) {
             if (latinImeLoaded) return
             installLatinImeEntries(loadLatinImeEntries(context))
+            wordContext = WordContextModel.open(context)
         }
     }
 
     /** Loads the word list from [reader] instead of the app assets; for unit tests. */
-    internal fun preload(reader: BufferedReader) {
+    internal fun preload(reader: BufferedReader, context: WordContextModel? = null) {
         synchronized(this) {
             installLatinImeEntries(reader.use { parseLatinImeEntries(it) })
+            wordContext = context
         }
     }
 
@@ -241,6 +254,7 @@ object LocalDictionary {
         synchronized(this) {
             latinImeStaticWeights = null
             latinImeStaticIndex = null
+            wordContext = null
             latinImeLoaded = false
         }
     }
@@ -365,7 +379,8 @@ object LocalDictionary {
         prefs: SharedPreferences,
         rawWord: String,
         tapPoints: List<GlidePoint> = emptyList(),
-        keyCenters: Map<Char, GlidePoint> = emptyMap()
+        keyCenters: Map<Char, GlidePoint> = emptyMap(),
+        previousWords: List<String> = emptyList()
     ): String? {
         val typed = rawWord.trim()
         if (typed.isEmpty() || typed.any { !isWordChar(it) }) return null
@@ -374,7 +389,13 @@ object LocalDictionary {
         // Capitals past the first letter read as a name, acronym or brand.
         if (typed.drop(1).any { it.isUpperCase() }) return null
         val word = normalizeWord(typed) ?: return null
-        if (word in chatShorthand || containsKnownWord(prefs, word)) return null
+        if (word in chatShorthand || hasUserWord(prefs, word)) return null
+        val following = wordContext?.after(previousWords.map { it.lowercase(Locale.US) })
+        if (isStaticWord(word)) {
+            // Nothing to go on at the start of a sentence, and a capital inside one reads as a name.
+            if (typed[0].isUpperCase() || previousWords.lastOrNull() == WordContextModel.SENTENCE_START) return null
+            return realWordSlip(word, following)?.let { formatSuggestion(typed, it) }
+        }
         // Accented letters are typed on purpose, in words the English list does not cover.
         if (word.any { it.code > 127 }) return null
         val key = dictionarySearchKey(word)
@@ -385,8 +406,11 @@ object LocalDictionary {
         val otherForm = if (word.endsWith("'s")) word.dropLast(2) else "$word's"
         if (isStaticWord(otherForm)) return null
 
-        val single = bestCloseWord(key, readEntries(prefs), tapPoints, keyCenters)
-        val split = bestSplit(key)
+        // After a word English does not have, this one is likely in the same other language.
+        if (previousWords.lastOrNull()?.let(::looksForeign) == true) return null
+
+        val single = bestCloseWord(key, readEntries(prefs), tapPoints, keyCenters, following)
+        val split = bestSplit(key, following)
         val chosen = when {
             split != null && (single == null || split.score >= single.score) -> split.word
             single != null -> single.word
@@ -397,13 +421,102 @@ object LocalDictionary {
             .joinToString(" ")
     }
 
+    /**
+     * The words before the cursor's word that say something about it, oldest first: at most two, with
+     * [WordContextModel.SENTENCE_START] where the sentence begins. [before] ends where the word starts.
+     */
+    fun sentenceContext(before: String): List<String> {
+        val out = ArrayDeque<String>()
+        var index = before.length
+        while (out.size < 2) {
+            while (index > 0 && !isWordChar(before[index - 1]) && !endsContext(before[index - 1])) index--
+            if (index == 0 || endsContext(before[index - 1])) {
+                out.addFirst(WordContextModel.SENTENCE_START)
+                break
+            }
+            val end = index
+            while (index > 0 && isWordChar(before[index - 1])) index--
+            val word = normalizeApostrophes(before.substring(index, end)).trim('\'')
+            if (word.isNotEmpty()) out.addFirst(word)
+        }
+        return out.toList()
+    }
+
+    private fun endsContext(char: Char): Boolean = char in ".!?\n。！？@_/" || char.isDigit()
+
+    private fun looksForeign(previous: String): Boolean {
+        if (previous.length < 3 || previous[0].isUpperCase() || previous == WordContextModel.SENTENCE_START) return false
+        return previous !in chatShorthand && !isBuiltInWord(previous)
+    }
+
+    /** The common word meant by the rare one typed ("how awe" -> "are"), when the context is clear. */
+    private fun realWordSlip(word: String, following: WordContextModel.Following?): String? {
+        val model = wordContext ?: return null
+        if (following == null || word.any { it !in 'a'..'z' }) return null
+        val typedId = model.id(word)
+        val typedRarity = model.rarity(typedId)
+        if (typedId < 0 || typedRarity < REAL_WORD_MIN_RARITY) return null
+        var best: String? = null
+        var bestScore = following.logProbability(typedId) + REAL_WORD_MIN_GAIN
+        following.forEachSeen(CONTEXT_MIN_SEEN) { id ->
+            if (typedRarity - model.rarity(id) >= REAL_WORD_RARITY_GAP) {
+                val candidate = model.word(id)
+                val slip = singleSlipCost(word, candidate)
+                if (slip != null) {
+                    val score = following.logProbability(id) - slip * REAL_WORD_SLIP_COST
+                    if (score > bestScore) {
+                        best = candidate
+                        bestScore = score
+                    }
+                }
+            }
+        }
+        return best
+    }
+
+    /** Cost of the one slip that turns [intended] into [typed], or null when it takes more than one. */
+    private fun singleSlipCost(typed: String, intended: String): Float? {
+        if (abs(typed.length - intended.length) > 1) return null
+        val first = typed.commonPrefixWith(intended).length
+        val tail = typed.substring(first).commonSuffixWith(intended.substring(first)).length
+        val typedPart = typed.substring(first, typed.length - tail)
+        val intendedPart = intended.substring(first, intended.length - tail)
+        return when {
+            typedPart.length + intendedPart.length == 1 -> {
+                // An extra or missed letter counts when it sits beside, or doubles, a letter next to it.
+                val letter = (typedPart + intendedPart)[0]
+                val plural = typedPart == "s" && tail == 0
+                val beside = listOfNotNull(
+                    intended.getOrNull(first - 1), intended.getOrNull(first + intendedPart.length)
+                )
+                0.45f.takeIf { !plural && beside.any { keyDistance(it, letter) <= 1.2f } }
+            }
+            typedPart.length == 1 && intendedPart.length == 1 -> {
+                val distance = keyDistance(typedPart[0], intendedPart[0])
+                // Two apart only along a row: the neighbouring rows put other letters there.
+                if (distance <= 1.2f) 0.3f else 0.6f.takeIf { distance == 2f }
+            }
+            typedPart.length == 2 && typedPart.reversed() == intendedPart -> 0.35f
+            else -> null
+        }
+    }
+
+    /** How much more or less likely [word] is here than in general, in word-weight units. */
+    private fun contextWeight(word: String, following: WordContextModel.Following?): Int {
+        val model = wordContext ?: return 0
+        if (following == null) return 0
+        val id = model.id(word)
+        return ((following.logProbability(id) + model.rarity(id)) * AUTOCORRECT_CONTEXT_WEIGHT).toInt()
+    }
+
     private fun displaySplitWord(word: String): String = if (word == "i") "I" else displayWord(word)
 
     private fun bestCloseWord(
         key: String,
         userWords: List<UserWordEntry>,
         tapPoints: List<GlidePoint>,
-        keyCenters: Map<Char, GlidePoint>
+        keyCenters: Map<Char, GlidePoint>,
+        following: WordContextModel.Following?
     ): RankedCandidate? {
         val maxCost = when {
             key.length <= 3 -> 1.4f
@@ -418,15 +531,18 @@ object LocalDictionary {
 
         fun consider(word: String, compact: String, weight: Int) {
             if (abs(compact.length - key.length) > maxLengthChange) return
-            val cost = typoCost(key, compact, maxCost)
-            if (cost > maxCost) return
+            // Two slips in a short word ("aew" for "are") leave too little to go on without context.
+            val reach = if (following == null || key.length > 5) maxCost else maxCost + CONTEXT_EXTRA_COST
+            val cost = typoCost(key, compact, reach)
+            if (cost > reach) return
+            if (cost > maxCost && following!!.seen(wordContext?.id(word) ?: -1) < CONTEXT_MIN_SEEN) return
             // Taps count only where the candidate explains them worse than the letters typed.
             val tapPenalty = if (compact.length == key.length) {
                 (tapPositionBonus(key, compact, tapPoints, keyCenters) - typedTapBonus) / 3
             } else {
                 0
             }
-            val score = weight - (cost * AUTOCORRECT_EDIT_COST).toInt() + tapPenalty
+            val score = weight - (cost * AUTOCORRECT_EDIT_COST).toInt() + tapPenalty + contextWeight(word, following)
             if (score > (ranked[word] ?: Int.MIN_VALUE)) ranked[word] = score
         }
 
@@ -444,13 +560,13 @@ object LocalDictionary {
         return RankedCandidate(best.key, best.value)
     }
 
-    private fun bestSplit(key: String): RankedCandidate? {
+    private fun bestSplit(key: String, following: WordContextModel.Following?): RankedCandidate? {
         if (key.length < 4) return null
         var best: RankedCandidate? = null
         fun consider(left: String, right: String) {
             val leftWeight = splitWeight(left) ?: return
             val rightWeight = splitWeight(right) ?: return
-            val score = minOf(leftWeight, rightWeight) - AUTOCORRECT_SPLIT_COST
+            val score = minOf(leftWeight, rightWeight) - AUTOCORRECT_SPLIT_COST + contextWeight(left, following)
             if (best == null || score > best!!.score) best = RankedCandidate("$left $right", score)
         }
         for (index in 1 until key.length) {

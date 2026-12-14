@@ -1087,6 +1087,10 @@ class RetuiKeyboardService : InputMethodService() {
             }
             if (normalized != null && activeContainsKnownWord(normalized)) {
                 val seen = HashSet<String>()
+                autocorrectionFor(currentWord)?.let { corrected ->
+                    addAutocorrectChips(out, corrected, currentWord)
+                    seen.add("current:${activeNormalizeWord(corrected) ?: corrected.lowercase()}")
+                }
                 activeSuggestCurrentWordAlternatives(currentWord, 3, tapPoints).forEach { suggestion ->
                     val key = activeNormalizeWord(suggestion) ?: suggestion.lowercase()
                     if (seen.add("current:$key")) {
@@ -1109,10 +1113,7 @@ class RetuiKeyboardService : InputMethodService() {
                 }
             } else {
                 val corrected = autocorrectionFor(currentWord)
-                if (corrected != null) {
-                    out.add(0, SuggestionChip(corrected, corrected, SuggestionAction.COMMIT, 1.15f, autoCorrect = true))
-                    out.add(1, SuggestionChip("\"${currentWord.trim()}\"", currentWord.trim(), SuggestionAction.KEEP_TYPED, 1f))
-                }
+                if (corrected != null) addAutocorrectChips(out, corrected, currentWord)
                 val suggestions = activeSuggest(currentWord, if (corrected != null) 3 else 5, tapPoints)
                 suggestions.forEach { suggestion ->
                     out.add(SuggestionChip(suggestion, suggestion, SuggestionAction.COMMIT, 1f))
@@ -1139,6 +1140,11 @@ class RetuiKeyboardService : InputMethodService() {
         }
 
         return out.distinctBy { it.action to it.word }
+    }
+
+    private fun addAutocorrectChips(out: MutableList<SuggestionChip>, corrected: String, typed: String) {
+        out.add(0, SuggestionChip(corrected, corrected, SuggestionAction.COMMIT, 1.15f, autoCorrect = true))
+        out.add(1, SuggestionChip("\"${typed.trim()}\"", typed.trim(), SuggestionAction.KEEP_TYPED, 1f))
     }
 
     private fun addTextRows(parent: LinearLayout, landscape: Boolean) {
@@ -3493,6 +3499,10 @@ class RetuiKeyboardService : InputMethodService() {
     private var lastAutocorrect: AutocorrectUndo? = null
     // Words the user took back from auto-correct while local learning is off; kept for this session.
     private val keptTypedWords = HashSet<String>()
+    // Real words taken back, kept only after the same previous word ("in awe" stays, "how awe" may not).
+    private val keptRealWords = HashSet<Pair<String?, String>>()
+    // Taking back two real words in one field means they are meant; leave the rest alone.
+    private var realWordsTakenBack = 0
 
     private fun autocorrectAllowed(): Boolean {
         if (!layout.autoCorrect || activeLanguagePack != null || hasLatchedModifiers() || !shouldOfferSuggestions()) {
@@ -3520,16 +3530,28 @@ class RetuiKeyboardService : InputMethodService() {
         if (typed.isEmpty() || !autocorrectAllowed()) return null
         val normalized = activeNormalizeWord(typed) ?: return null
         if (normalized in keptTypedWords) return null
+        val context = contextBeforeCurrentWord()
         if (!activeContainsKnownWord(normalized)) {
             learnedCorrectionsFor(normalized).firstOrNull()?.let { return applyTypedWordCasing(typed, it) }
+        } else if (realWordsTakenBack >= 2 || realWordKey(context, normalized) in keptRealWords) {
+            return null
         }
         return LocalDictionary.autocorrect(
             prefs,
             typed,
             tapPointsForCurrentWord(),
-            LocalDictionary.applyTapOffsets(prefs, tapKeyCenters)
+            LocalDictionary.applyTapOffsets(prefs, tapKeyCenters),
+            context
         )?.takeIf { it != typed }
     }
+
+    private fun contextBeforeCurrentWord(): List<String> {
+        val before = currentInputConnection?.getTextBeforeCursor(192, 0)?.toString() ?: return emptyList()
+        return LocalDictionary.sentenceContext(before.dropLastWhile { isWordChar(it) })
+    }
+
+    private fun realWordKey(context: List<String>, word: String): Pair<String?, String> =
+        context.lastOrNull()?.lowercase() to word
 
     private fun isAutocorrectTrigger(value: String): Boolean {
         return value == " " || value.singleOrNull()?.let { it in AUTOCORRECT_PUNCTUATION } == true
@@ -3565,9 +3587,10 @@ class RetuiKeyboardService : InputMethodService() {
         markOwnEdit()
         ic.beginBatchEdit()
         ic.deleteSurroundingText(committed.length, 0)
-        ic.commitText(undo.typed + undo.separator, 1)
-        ic.endBatchEdit()
+        ic.commitText(undo.typed, 1)
         keepTypedWord(undo.typed)
+        ic.commitText(undo.separator, 1)
+        ic.endBatchEdit()
         tapObservations.clear()
         refreshSuggestionStripSoon()
         return true
@@ -3575,6 +3598,11 @@ class RetuiKeyboardService : InputMethodService() {
 
     private fun keepTypedWord(typed: String) {
         val normalized = activeNormalizeWord(typed) ?: return
+        if (activeContainsKnownWord(normalized)) {
+            keptRealWords += realWordKey(contextBeforeCurrentWord(), normalized)
+            realWordsTakenBack++
+            return
+        }
         keptTypedWords += normalized
         if (layout.learnLocalWords) activeLearnTypedWord(normalized, force = true)
     }
@@ -4443,6 +4471,7 @@ class RetuiKeyboardService : InputMethodService() {
 
     private fun resetTransientLayoutState() {
         lastAutocorrect = null
+        realWordsTakenBack = 0
         emojiMode = false
         clipboardMode = false
         clipboardClearPending = false

@@ -78,6 +78,11 @@ android {
         main.assets.srcDirs += [voiceAssetsDir, layout.buildDirectory.dir('generated/notice-assets').get().asFile]
     }
 
+    androidResources {
+        // Stored as is, so the keyboard can map the word pairs instead of loading them.
+        noCompress += 'rkw'
+    }
+
     packaging {
         jniLibs {
             // Compressed native libraries keep the GitHub APK download near 12 MB instead of 28 MB.

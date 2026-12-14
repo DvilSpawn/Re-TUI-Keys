@@ -9,6 +9,14 @@ inside the app under **Settings → System & data → Open source licenses**.
 Copyright (c) 2008, The Android Open Source Project. Apache License 2.0; the notice is kept in
 `app/src/main/assets/latinime/NOTICE`.
 
+## English word pairs — Tatoeba, Taskmaster-1, OpenAssistant
+
+`app/src/main/assets/wordpairs/en.rkw` holds counts of which words follow each other, used to pick
+corrections that fit the sentence. The counts come from Tatoeba sentences (CC BY 2.0 FR),
+Taskmaster-1 (Copyright Google LLC, CC BY 4.0) and OpenAssistant OASST1 and OASST2 (Apache License
+2.0). Full credits are in `LICENSES/Word-pairs-NOTICE.txt`, and the Tatoeba contributors are named in
+`LICENSES/Word-pairs-Tatoeba-authors.txt`.
+
 ## AndroidX and Kotlin
 
 AndroidX Activity and Core (The Android Open Source Project) and the Kotlin standard library

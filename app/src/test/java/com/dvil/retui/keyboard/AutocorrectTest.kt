@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.zip.GZIPInputStream
 import kotlin.system.measureNanoTime
 
@@ -15,7 +16,8 @@ class AutocorrectTest {
         @JvmStatic
         fun loadWordList() {
             val file = File("src/main/assets/latinime/en_US_wordlist.combined.gz")
-            LocalDictionary.preload(GZIPInputStream(file.inputStream()).bufferedReader())
+            val pairs = ByteBuffer.wrap(File("src/main/assets/wordpairs/en.rkw").readBytes())
+            LocalDictionary.preload(GZIPInputStream(file.inputStream()).bufferedReader(), WordContextModel(pairs))
         }
 
         @AfterClass
@@ -93,12 +95,66 @@ class AutocorrectTest {
         assertEquals(null, LocalDictionary.autocorrect(prefs, "teh"))
     }
 
+    /** What space would do to the last word of [text]. */
+    private fun correctLast(text: String, prefs: FakeSharedPreferences = FakeSharedPreferences()): String? {
+        val typed = text.takeLastWhile { LocalDictionary.isWordChar(it) }
+        val context = LocalDictionary.sentenceContext(text.dropLast(typed.length))
+        return LocalDictionary.autocorrect(prefs, typed, previousWords = context)
+    }
+
+    @Test
+    fun contextFixesSlipsThatSpellRareWords() {
+        assertEquals("are", correctLast("how awe"))
+        assertEquals("are", correctLast("Hey, how awe"))
+        assertEquals("are", correctLast("Hi how aew"))
+        assertEquals("are", correctLast("I'm fine. Where awe"))
+    }
+
+    @Test
+    fun contextLeavesRealWordsAlone() {
+        val texts = listOf(
+            "in awe", "shock and awe", "Awe", "fine. Awe", "how Awe", "how ate", "thank your", "one if",
+            "smart phones", "he is bald", "new york", "take that witch"
+        )
+        texts.forEach { assertEquals(it, null, correctLast(it)) }
+    }
+
+    @Test
+    fun wordsAfterAnotherLanguageAreLeftAlone() {
+        listOf("mujhe paani", "tum kaise ho", "bahut achchi hai").forEach { text ->
+            assertEquals(text, null, correctLast(text))
+        }
+        // Names and chat shorthand are not another language.
+        assertEquals("the", correctLast("told Priyanka teh"))
+        assertEquals("coming", correctLast("idk comming"))
+    }
+
+    @Test
+    fun wordsTheUserLearnedWinOverContext() {
+        val prefs = FakeSharedPreferences()
+        assertEquals("are", correctLast("how aew", prefs))
+        LocalDictionary.learnTypedWord(prefs, "aew", force = true)
+        assertEquals(null, correctLast("how aew", prefs))
+    }
+
+    @Test
+    fun sentenceContextStopsWhereTheSentenceDoes() {
+        val start = WordContextModel.SENTENCE_START
+        assertEquals(listOf(start), LocalDictionary.sentenceContext(""))
+        assertEquals(listOf(start, "how"), LocalDictionary.sentenceContext("Fine. how "))
+        assertEquals(listOf("have", "a"), LocalDictionary.sentenceContext("I have a "))
+        assertEquals(listOf("well", "don't"), LocalDictionary.sentenceContext("well, don’t "))
+        assertEquals(listOf(start), LocalDictionary.sentenceContext("at 10 "))
+    }
+
     @Test
     fun staysFastEnoughForEverySpace() {
         val prefs = FakeSharedPreferences()
         val words = fixes.map { it.first } + keeps
         LocalDictionary.autocorrect(prefs, "warmup")
-        val averageMs = measureNanoTime { words.forEach { LocalDictionary.autocorrect(prefs, it) } } / 1e6 / words.size
+        val averageMs = measureNanoTime {
+            words.forEach { LocalDictionary.autocorrect(prefs, it, previousWords = listOf("to", "the")) }
+        } / 1e6 / words.size
         println("autocorrect average ${"%.2f".format(averageMs)} ms")
         assertTrue("autocorrect took ${averageMs}ms per word", averageMs < 30.0)
     }
