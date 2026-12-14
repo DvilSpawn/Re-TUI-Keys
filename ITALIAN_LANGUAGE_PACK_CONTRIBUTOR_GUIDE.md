@@ -176,9 +176,9 @@ useful and correctly accented.
 The maintainer will:
 
 1. validate the files and license;
-2. package them as `italian-it-IT-v1.retui-lang`;
+2. add them under `language-packs/it-IT/`;
 3. test importing, switching, typing, accents, apostrophes, and suggestions;
-4. publish the pack as its own GitHub Release;
+4. ship the pack inside the next Re:TUI Keys release;
 5. add Italian to the public Re:TUI Keys language-pack list.
 
 Thank you—native-speaker review is the part we cannot automate, and it is what

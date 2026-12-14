@@ -36,7 +36,6 @@
     <string name="setting_sound_on_keypress_summary">Plays the system key click sound.</string>
     <string name="setting_local_suggestions">Local suggestions</string>
     <string name="setting_local_suggestions_summary">Shows offline word suggestions from this device only.</string>
-    <string name="setting_browse_language_packs">Browse language packs</string>
     <string name="setting_import_language_pack">Import language pack</string>
     <string name="setting_privacy_policy">Privacy policy</string>
     <string name="setting_open_source_licenses">Open source licenses</string>
@@ -85,5 +84,5 @@
     <string name="setting_reset_layout">Reset layout</string>
     <string name="update_notice">Re:TUI Keys was updated. Open its settings to see what\'s new.</string>
     <!-- One blank line between sections; the first line of each section is its heading. -->
-    <string name="changelog_release_highlights" formatted="false">"ADDED\n- Auto-correct (English): space and punctuation fix misspelled words and split run-together ones. Backspace right after puts your word back and keeps it.\n- It reads the words before: how awe becomes how are, and in awe stays.\n- Common typos like helo, alot and tounge get the right word.\n- On from the start only if every language on your phone is English. Switch it above or under Settings, Suggestions &amp; correction.\n- Romanian letters: long-press A for ă, S for ș and T for ț.\n\nFIXED\n- A crash when the keyboard closed while its window was already gone.\n- Opening the keyboard does less work, so it costs less battery.\n- The word list takes less memory."</string>
+    <string name="changelog_release_highlights" formatted="false">"ADDED\n- Auto-correct (English): space and punctuation fix misspelled words and split run-together ones. Backspace right after puts your word back and keeps it.\n- It reads the words before: how awe becomes how are, and in awe stays.\n- Common typos like helo, alot and tounge get the right word.\n- On from the start only if every language on your phone is English. Switch it above or under Settings, Suggestions &amp; correction.\n- Persian comes with the app: add it with one tap under Settings, Language packs.\n- Romanian letters: long-press A for ă, S for ș and T for ț.\n\nFIXED\n- A crash when the keyboard closed while its window was already gone.\n- Opening the keyboard does less work, so it costs less battery.\n- The word list takes less memory."</string>
 </resources>

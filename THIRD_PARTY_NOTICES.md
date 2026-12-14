@@ -3,11 +3,12 @@
 Re:TUI Keys is MIT licensed (see `LICENSE`). It includes the components below. The same texts ship
 inside the app under **Settings → System & data → Open source licenses**.
 
-## English word list — Android Open Source Project
+## Word lists — Android Open Source Project
 
 `app/src/main/assets/latinime/en_US_wordlist.combined.gz` comes from AOSP LatinIME.
 Copyright (c) 2008, The Android Open Source Project. Apache License 2.0; the notice is kept in
-`app/src/main/assets/latinime/NOTICE`.
+`app/src/main/assets/latinime/NOTICE`. The Persian word list in `language-packs/fa-IR/` comes from
+the same project under the same license.
 
 ## English word pairs — Tatoeba, Taskmaster-1, OpenAssistant
 

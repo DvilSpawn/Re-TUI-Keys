@@ -96,17 +96,15 @@ stays local unless the user exports it.
 
 ## Language Packs
 
-English ships with the app. Additional languages are `.retui-lang` ZIP files
+English is built in. Additional languages are `.retui-lang` ZIP files
 containing `manifest.json`, `words.tsv`, and an optional `LICENSE` or `NOTICE`.
-Users install a downloaded pack from `LANGUAGE PACKS` in Settings; the app
-validates it, stores it privately, and exposes it through the language key.
-The in-app **Browse language packs** action opens the
-[Language Packs page](https://github.com/DvilSpawn/Re-TUI-Keys/blob/main/LANGUAGE_PACKS.md),
-where every language links to its own GitHub Release. Deleting an installed
-pack switches the keyboard back to English.
+Gradle zips every folder in `language-packs/` into the app, and `LANGUAGE PACKS`
+in Settings offers each one with an **Add** button. Packs from elsewhere can be
+imported there too. The app validates a pack, stores it privately, and exposes it
+through the language key. Deleting an installed pack switches the keyboard back
+to English. See [LANGUAGE_PACKS.md](LANGUAGE_PACKS.md) to make one.
 
-The first pack is Persian (`fa-IR`), built from `language-packs/fa-IR/` with
-`language-packs/build.sh`. It includes an RTL Persian
+The first pack is Persian (`fa-IR`), in `language-packs/fa-IR/`. It includes an RTL Persian
 layout, Persian digits and punctuation, zero-width non-joiner input, character
 normalization, and 50,000 offline completion entries. Language packs contain
 data only and cannot execute code.

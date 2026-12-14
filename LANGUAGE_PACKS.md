@@ -1,42 +1,39 @@
 # Re:TUI Keys Language Packs
 
 Language packs add a keyboard layout and offline word completions without
-installing another app. Each language is published as its own GitHub Release.
+installing another app. Official packs ship inside Re:TUI Keys from 1.2.0 on, so
+there is nothing to download.
 
 If **Language Packs** is not visible in Re:TUI Keys Settings, update to a build
 that includes language-pack support.
 
 ## Available packs
 
-| Language | Locale | Version | Layout | Download | Release notes |
-| --- | --- | --- | --- | --- | --- |
-| Persian / فارسی | `fa-IR` | 1 | staggered | [Download `.retui-lang`](https://github.com/DvilSpawn/Re-TUI-Keys/releases/download/language-pack-fa-IR-v1/persian-fa-IR-v1.retui-lang) | [Persian Language Pack v1](https://github.com/DvilSpawn/Re-TUI-Keys/releases/tag/language-pack-fa-IR-v1) |
+| Language | For Keys before 1.2.0 | Locale | Version | Layout |
+| --- | --- | --- | --- | --- |
+| Persian / فارسی | [Download `.retui-lang`](https://github.com/DvilSpawn/Re-TUI-Keys/releases/download/language-pack-fa-IR-v1/persian-fa-IR-v1.retui-lang) | `fa-IR` | 1 | staggered |
 
-## Install a pack
+## Add a language
 
-1. Download the `.retui-lang` file for the language.
-2. Open **Re:TUI Keys Settings**.
-3. Expand **Language Packs**.
-4. Tap **Import Language Pack** and choose the downloaded file.
-5. Use the language key on the keyboard to switch between English and installed packs.
+1. Open **Re:TUI Keys Settings** and expand **Language Packs**.
+2. Tap **Add** beside the language.
+3. Use the language key on the keyboard to switch between English and added packs.
+
+To use a pack you made or downloaded, tap **Import Language Pack** and choose the
+`.retui-lang` file.
 
 Installing a pack changes the active layout, digits, punctuation, text direction,
 normalization rules, and completion dictionary. It does not replace appearance,
 feedback, clipboard, sizing, or other keyboard settings.
 
 To remove a pack, tap **DEL** beside it. Re:TUI Keys removes the pack and switches
-the keyboard back to English.
+the keyboard back to English. An official pack can be added again at any time.
 
 ## Release structure
 
-Every language has a dedicated release tag:
-
-```text
-language-pack-<locale>-v<version>
-```
-
-The release contains one `.retui-lang` asset. Updating a language creates a new
-versioned release; it does not overwrite an older pack.
+Every folder in `language-packs/` with a `manifest.json` is zipped into the app at
+build time. Packs published before that have their own release, tagged
+`language-pack-<locale>-v<version>`.
 
 ## Contribute a language pack
 
@@ -121,8 +118,8 @@ To submit an official pack:
 2. Build and test the `.retui-lang` archive.
 3. Open a pull request describing the layout source, word-list source, license,
    and completion checks performed.
-4. After review, the Re:TUI maintainer publishes a dedicated GitHub Release and
-   adds the language to the table above.
+4. After review, the pack ships in the next Re:TUI Keys release and joins the
+   table above.
 
 You can also host a compatible `.retui-lang` file in your own GitHub Release and
 import it manually. Only reviewed packs are listed on this page.

@@ -75,7 +75,8 @@ android {
     }
 
     sourceSets {
-        main.assets.srcDirs += [voiceAssetsDir, layout.buildDirectory.dir('generated/notice-assets').get().asFile]
+        main.assets.srcDirs += [voiceAssetsDir, layout.buildDirectory.dir('generated/notice-assets').get().asFile,
+                                 layout.buildDirectory.dir('generated/language-assets').get().asFile]
     }
 
     androidResources {
@@ -150,3 +151,15 @@ def noticeAssets = tasks.register('noticeAssets', Sync) {
     into(layout.buildDirectory.dir('generated/notice-assets'))
 }
 tasks.named('preBuild') { dependsOn(noticeAssets) }
+
+// Every language in language-packs/ ships inside the app as assets/language-packs/<locale>.retui-lang.
+rootProject.file('language-packs').listFiles().findAll { new File(it, 'manifest.json').isFile() }.each { dir ->
+    def pack = tasks.register("languagePack-${dir.name}", Zip) {
+        from(dir) { include 'manifest.json', 'words.tsv', 'LICENSE', 'NOTICE' }
+        archiveFileName = "${dir.name}.retui-lang"
+        destinationDirectory = layout.buildDirectory.dir('generated/language-assets/language-packs')
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    tasks.named('preBuild') { dependsOn(pack) }
+}
