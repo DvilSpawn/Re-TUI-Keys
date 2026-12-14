@@ -72,6 +72,13 @@ class AutocorrectTest {
     }
 
     @Test
+    fun possessivesAndTheirNamesStay() {
+        listOf("York", "Kim", "Pluto's", "weather's").forEach {
+            assertEquals(it, null, LocalDictionary.autocorrect(FakeSharedPreferences(), it))
+        }
+    }
+
+    @Test
     fun startsOnOnlyWhenEveryPhoneLanguageIsEnglish() {
         assertTrue(KeyboardPrefs.allEnglish(listOf("en", "en")))
         assertEquals(false, KeyboardPrefs.allEnglish(listOf("en", "ro")))

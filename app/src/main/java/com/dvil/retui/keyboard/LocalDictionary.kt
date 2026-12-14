@@ -381,6 +381,10 @@ object LocalDictionary {
         commonMisspellings[key]?.let { return formatSuggestion(typed, it) }
         if (!word.contains('\'')) contractionShortcuts[key]?.let { return formatSuggestion(typed, it) }
 
+        // The list has some names only as "York's" and most words only without the 's; both forms are fine.
+        val otherForm = if (word.endsWith("'s")) word.dropLast(2) else "$word's"
+        if (isStaticWord(otherForm)) return null
+
         val single = bestCloseWord(key, readEntries(prefs), tapPoints, keyCenters)
         val split = bestSplit(key)
         val chosen = when {
