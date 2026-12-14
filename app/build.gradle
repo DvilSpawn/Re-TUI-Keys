@@ -42,9 +42,6 @@ def fetchPinned = { String url, String sha256, File target ->
 }
 fetchPinned("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaOnnxVersion}/sherpa-onnx-${sherpaOnnxVersion}.aar",
         'a8d09d1d32f3eb8520482c6d3d43fae674681c5b050385967c70a3c2c9bf0ee7', sherpaOnnxAar)
-def noticesDir = rootProject.file('.gradle/notices')
-fetchPinned('https://raw.githubusercontent.com/microsoft/onnxruntime/v1.28.2/ThirdPartyNotices.txt',
-        '0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2', new File(noticesDir, 'onnxruntime-ThirdPartyNotices.txt'))
 fetchPinned('https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx',
         '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6', new File(voiceAssetsDir, 'silero_vad.onnx'))
 
@@ -61,8 +58,8 @@ android {
         applicationId = "com.dvil.retui.keys"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "1.0.1"
+        versionCode = 43
+        versionName = "1.2.0"
     }
 
     // GitHub releases ship one APK per CPU type. Play builds use the app bundle, which splits on its
@@ -78,7 +75,13 @@ android {
     }
 
     sourceSets {
-        main.assets.srcDirs += [voiceAssetsDir, layout.buildDirectory.dir('generated/notice-assets').get().asFile]
+        main.assets.srcDirs += [voiceAssetsDir, layout.buildDirectory.dir('generated/notice-assets').get().asFile,
+                                 layout.buildDirectory.dir('generated/language-assets').get().asFile]
+    }
+
+    androidResources {
+        // Stored as is, so the keyboard can map the word pairs instead of loading them.
+        noCompress += 'rkw'
     }
 
     packaging {
@@ -139,7 +142,6 @@ dependencies {
 // and the privacy policy as assets/PRIVACY.md.
 def noticeAssets = tasks.register('noticeAssets', Sync) {
     from(rootProject.projectDir) { include 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'LICENSES/*', 'PRIVACY.md' }
-    from(noticesDir)
     from('src/main/assets/latinime') { include 'NOTICE' }
     eachFile {
         def name = it.name == 'NOTICE' ? 'AOSP-LatinIME-NOTICE.txt' : it.name == 'LICENSE' ? 'Re-TUI-Keys-LICENSE.txt' : it.name
@@ -149,3 +151,15 @@ def noticeAssets = tasks.register('noticeAssets', Sync) {
     into(layout.buildDirectory.dir('generated/notice-assets'))
 }
 tasks.named('preBuild') { dependsOn(noticeAssets) }
+
+// Every language in language-packs/ ships inside the app as assets/language-packs/<locale>.retui-lang.
+rootProject.file('language-packs').listFiles().findAll { new File(it, 'manifest.json').isFile() }.each { dir ->
+    def pack = tasks.register("languagePack-${dir.name}", Zip) {
+        from(dir) { include 'manifest.json', 'words.tsv', 'LICENSE', 'NOTICE' }
+        archiveFileName = "${dir.name}.retui-lang"
+        destinationDirectory = layout.buildDirectory.dir('generated/language-assets/language-packs')
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    tasks.named('preBuild') { dependsOn(pack) }
+}

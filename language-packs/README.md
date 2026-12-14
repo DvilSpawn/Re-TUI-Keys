@@ -1,10 +1,10 @@
 # Re:TUI Keys language packs
 
-Publish each file from `dist/` as a separate GitHub release asset. Users
-download the `.retui-lang` file and import it from Re:TUI Keys Settings.
+Each `<locale>/` folder here ships inside the app: the Gradle build zips it, and
+Settings offers it under Language Packs.
 
-Run `./build.sh` to repack every language directory into `dist/`, or
-`./build.sh fa-IR` for one. Edit `<locale>/manifest.json`, rebuild, re-import.
+To try a pack without building the app, run `./build.sh fa-IR` and import the
+file from `dist/` in Re:TUI Keys Settings. Plain `./build.sh` packs them all.
 
 Every pack is a ZIP with these root entries:
 

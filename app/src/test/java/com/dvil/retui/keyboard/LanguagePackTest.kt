@@ -28,6 +28,12 @@ class LanguagePackTest {
     }
 
     @Test
+    fun bundledPackIsNamedFromItsManifest() {
+        val pack = persianPackFile().inputStream().use { LanguagePackArchive.describe("fa-IR.retui-lang", it) }
+        assertEquals(BundledLanguagePack("fa-IR.retui-lang", "fa-IR", "Persian", "فارسی"), pack)
+    }
+
+    @Test
     fun persianLearnedWordsStayInThePersianDictionary() {
         val pack = LanguagePackArchive.parse(persianPackFile().readBytes())
         val prefs = FakeSharedPreferences()

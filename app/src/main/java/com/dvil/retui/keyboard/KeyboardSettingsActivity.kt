@@ -550,6 +550,13 @@ class KeyboardSettingsActivity : ComponentActivity() {
         )
         addTerminalToggle(
             parent = list,
+            label = getString(R.string.setting_auto_correct),
+            summary = getString(R.string.setting_auto_correct_summary),
+            key = KeyboardPrefs.KEY_AUTO_CORRECT,
+            defaultValue = KeyboardPrefs.defaultAutoCorrect()
+        )
+        addTerminalToggle(
+            parent = list,
             label = getString(R.string.setting_delete_whole_word),
             summary = getString(R.string.setting_delete_whole_word_summary),
             key = KeyboardPrefs.KEY_DELETE_WHOLE_WORD,
@@ -1565,12 +1572,10 @@ class KeyboardSettingsActivity : ComponentActivity() {
         addStaticHeader(parent, "Your call")
         addTerminalToggle(
             parent = parent,
-            label = "Near voice only",
-            summary = "New. Skips quieter talk nearby.",
-            key = VoiceFilter.KEY,
-            defaultValue = true,
-            initialValue = VoiceFilter.mode(prefs) == VoiceFilter.NEAR,
-            onChanged = { on -> prefs.edit().putString(VoiceFilter.KEY, if (on) VoiceFilter.NEAR else VoiceFilter.OFF).apply() }
+            label = getString(R.string.setting_auto_correct),
+            summary = "New. Fixes English typos on space and punctuation.",
+            key = KeyboardPrefs.KEY_AUTO_CORRECT,
+            defaultValue = KeyboardPrefs.defaultAutoCorrect()
         )
         getString(R.string.changelog_release_highlights).trim().split("\n\n").forEach { section ->
             val lines = section.trim().lines()
@@ -1784,11 +1789,9 @@ class KeyboardSettingsActivity : ComponentActivity() {
             rowParams.setMargins(0, dp(5), 0, dp(3))
             parent.addView(row, rowParams)
         }
-        addCommandButton(parent, getString(R.string.setting_browse_language_packs)) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(LANGUAGE_PACKS_URL)))
-            } catch (_: Exception) {
-                toast("NO BROWSER AVAILABLE")
+        LanguagePackManager.addablePacks(this, packs).forEach { pack ->
+            addCommandButton(parent, "Add ${pack.nativeName} (${pack.name})") {
+                finishLanguagePackInstall(LanguagePackManager.installBundled(this, pack))
             }
         }
         addCommandButton(parent, getString(R.string.setting_import_language_pack)) {
@@ -1809,6 +1812,10 @@ class KeyboardSettingsActivity : ComponentActivity() {
         } catch (_: Exception) {
             null
         }
+        finishLanguagePackInstall(result)
+    }
+
+    private fun finishLanguagePackInstall(result: LanguagePackInstallResult?) {
         val pack = result?.pack
         if (pack == null) {
             toast(result?.error?.uppercase(Locale.US) ?: "LANGUAGE PACK IMPORT FAILED")
@@ -3574,7 +3581,6 @@ class KeyboardSettingsActivity : ComponentActivity() {
         private const val LICENSES_ASSET_DIR = "licenses"
         private const val PRIVACY_ASSET = "PRIVACY.md"
         private const val VOICE_PACKS_URL = "https://github.com/DvilSpawn/Re-TUI-Keys/blob/main/VOICE_PACKS.md"
-        private const val LANGUAGE_PACKS_URL = "https://github.com/DvilSpawn/Re-TUI-Keys/blob/main/LANGUAGE_PACKS.md"
         private val PRIMARY_ACTIONS = setOf("APPLY", "SAVE", "DONE", "CONFIRM", "COMMIT")
 
         private val SURFACE_BG = Color.rgb(2, 6, 4)

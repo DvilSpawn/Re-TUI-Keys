@@ -9,7 +9,7 @@ storage with manual backup and restore.
 
 ## Current Status
 
-- Version: `1.0.1`
+- Version: `1.2.0`
 - Package: `com.dvil.retui.keys` (GitHub builds up to 0.2.0 used
   `com.dvil.retui.keyboard`; see "Moving from 0.2.0 or earlier" below)
 - Minimum Android version: API 26
@@ -44,6 +44,8 @@ dependencies.
 - Long-press `.` opens a scrollable local emoji keyboard using the Unicode
   fully-qualified emoji list in CLDR order.
 - Local suggestion strip above the keyboard.
+- English auto-correct on space and punctuation, undone by one backspace. Starts on
+  when every phone language is English, and stays off while a language pack is active.
 - User dictionary with visible local word list in settings.
 - Manual dictionary add/remove, backup, and restore.
 - Importable data-only language packs with an in-keyboard language switcher.
@@ -94,17 +96,15 @@ stays local unless the user exports it.
 
 ## Language Packs
 
-English ships with the app. Additional languages are `.retui-lang` ZIP files
+English is built in. Additional languages are `.retui-lang` ZIP files
 containing `manifest.json`, `words.tsv`, and an optional `LICENSE` or `NOTICE`.
-Users install a downloaded pack from `LANGUAGE PACKS` in Settings; the app
-validates it, stores it privately, and exposes it through the language key.
-The in-app **Browse language packs** action opens the
-[Language Packs page](https://github.com/DvilSpawn/Re-TUI-Keys/blob/main/LANGUAGE_PACKS.md),
-where every language links to its own GitHub Release. Deleting an installed
-pack switches the keyboard back to English.
+Gradle zips every folder in `language-packs/` into the app, and `LANGUAGE PACKS`
+in Settings offers each one with an **Add** button. Packs from elsewhere can be
+imported there too. The app validates a pack, stores it privately, and exposes it
+through the language key. Deleting an installed pack switches the keyboard back
+to English. See [LANGUAGE_PACKS.md](LANGUAGE_PACKS.md) to make one.
 
-The first pack is Persian (`fa-IR`), built from `language-packs/fa-IR/` with
-`language-packs/build.sh`. It includes an RTL Persian
+The first pack is Persian (`fa-IR`), in `language-packs/fa-IR/`. It includes an RTL Persian
 layout, Persian digits and punctuation, zero-width non-joiner input, character
 normalization, and 50,000 offline completion entries. Language packs contain
 data only and cannot execute code.

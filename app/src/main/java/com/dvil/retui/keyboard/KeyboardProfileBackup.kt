@@ -18,6 +18,7 @@ object KeyboardProfileBackup {
         KeyboardPrefs.KEY_KEY_GAP_DP,
         KeyboardPrefs.KEY_LANDSCAPE_HEIGHT_PERCENT,
         KeyboardPrefs.KEY_DELETE_WHOLE_WORD,
+        KeyboardPrefs.KEY_AUTO_CORRECT,
         KeyboardPrefs.KEY_DOUBLE_SPACE_PERIOD,
         KeyboardPrefs.KEY_LEARN_LOCAL_WORDS,
         LearnedCorrections.KEY,

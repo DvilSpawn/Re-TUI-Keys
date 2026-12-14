@@ -140,6 +140,9 @@ internal data class LanguagePackWord(
     val frequency: Int
 )
 
+/** A pack that ships inside the app, known by its manifest until the user adds it. */
+internal data class BundledLanguagePack(val asset: String, val id: String, val name: String, val nativeName: String)
+
 internal object LanguagePackManager {
     const val ENGLISH_ID = "en-US"
     const val KEY_ACTIVE_LANGUAGE = "language.active"
@@ -244,6 +247,22 @@ internal object LanguagePackManager {
         }
     }
 
+    /** The packs inside the app that are not installed yet. */
+    fun addablePacks(context: Context, installed: List<LanguagePack>): List<BundledLanguagePack> {
+        val assets = runCatching { context.assets.list(DIRECTORY) }.getOrNull().orEmpty()
+        return assets.mapNotNull { file ->
+            val asset = "$DIRECTORY/$file"
+            runCatching { context.assets.open(asset).use { LanguagePackArchive.describe(asset, it) } }.getOrNull()
+        }.filter { pack -> installed.none { it.id == pack.id } }.sortedBy { it.name }
+    }
+
+    fun installBundled(context: Context, pack: BundledLanguagePack): LanguagePackInstallResult =
+        try {
+            context.assets.open(pack.asset).use { install(context, it) }
+        } catch (error: Exception) {
+            LanguagePackInstallResult(error = error.message ?: "Invalid language pack")
+        }
+
     fun delete(context: Context, prefs: SharedPreferences, id: String): Boolean {
         if (id == ENGLISH_ID || !PACK_ID.matches(id)) return false
         val file = java.io.File(packDirectory(context), id + EXTENSION)
@@ -283,6 +302,19 @@ internal object LanguagePackArchive {
     private const val MAX_MANIFEST_BYTES = 64 * 1024
     private const val MAX_WORDS_BYTES = 6 * 1024 * 1024
     private const val MAX_WORDS = 50_000
+
+    /** Reads the names from the manifest without unpacking the words. */
+    fun describe(asset: String, input: InputStream): BundledLanguagePack {
+        ZipInputStream(input).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: error("Missing manifest.json")
+                if (entry.name != "manifest.json") continue
+                val manifest = JSONObject(String(readEntry(zip, MAX_MANIFEST_BYTES), Charsets.UTF_8))
+                val name = manifest.getString("name")
+                return BundledLanguagePack(asset, manifest.getString("id"), name, manifest.optString("nativeName", name))
+            }
+        }
+    }
 
     fun parse(bytes: ByteArray): LanguagePack {
         var manifestBytes: ByteArray? = null
